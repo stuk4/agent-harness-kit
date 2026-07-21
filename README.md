@@ -14,16 +14,16 @@ skills/agent-harness-kit/
 Preferred multi-skill repository install form:
 
 ```bash
-npx skills add https://github.com/<owner>/<repo> --skill agent-harness-kit
+npx skills add https://github.com/stuk4/agent-harness-kit --skill agent-harness-kit
 ```
 
 Verified optional direct-skill path form:
 
 ```bash
-npx skills add https://github.com/<owner>/<repo>/tree/main/skills/agent-harness-kit
+npx skills add https://github.com/stuk4/agent-harness-kit/tree/main/skills/agent-harness-kit
 ```
 
-`<owner>/<repo>` stays unresolved until the public GitHub repository exists.
+The public GitHub repository coordinate is `https://github.com/stuk4/agent-harness-kit`.
 
 ## Local development and validation
 

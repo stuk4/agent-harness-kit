@@ -76,7 +76,7 @@ planned, validated, or safely updated.
 
 ## Install this skill
 
-- Preferred shared-repo install path: `npx skills add https://github.com/<owner>/<repo> --skill agent-harness-kit`
-- Verified direct-skill path: `npx skills add https://github.com/<owner>/<repo>/tree/main/skills/agent-harness-kit`
+- Preferred shared-repo install path: `npx skills add https://github.com/stuk4/agent-harness-kit --skill agent-harness-kit`
+- Verified direct-skill path: `npx skills add https://github.com/stuk4/agent-harness-kit/tree/main/skills/agent-harness-kit`
 - Local fallback: clone the repository and run the bundled Node scripts
   directly, or install from a local clone path with the `skills` CLI.

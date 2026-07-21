@@ -78,13 +78,13 @@ node skills/agent-harness-kit/scripts/validate-skill-package.mjs --root skills/a
 Preferred verified multi-skill repository form:
 
 ```bash
-npx skills add https://github.com/<owner>/<repo> --skill agent-harness-kit
+npx skills add https://github.com/stuk4/agent-harness-kit --skill agent-harness-kit
 ```
 
 Verified direct-skill path form:
 
 ```bash
-npx skills add https://github.com/<owner>/<repo>/tree/main/skills/agent-harness-kit
+npx skills add https://github.com/stuk4/agent-harness-kit/tree/main/skills/agent-harness-kit
 ```
 
 Local fallback remains supported from a clone or local path.
