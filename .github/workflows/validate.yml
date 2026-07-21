@@ -1,0 +1,40 @@
+name: validate
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  skill-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate package
+        run: node skills/agent-harness-kit/scripts/validate-skill-package.mjs --root skills/agent-harness-kit
+      - name: Syntax check package scripts
+        run: >-
+          node --check skills/agent-harness-kit/scripts/apply-harness.mjs &&
+          node --check skills/agent-harness-kit/scripts/inspect-repo.mjs &&
+          node --check skills/agent-harness-kit/scripts/plan-install.mjs &&
+          node --check skills/agent-harness-kit/scripts/render-templates.mjs &&
+          node --check skills/agent-harness-kit/scripts/update-harness.mjs &&
+          node --check skills/agent-harness-kit/scripts/validate-harness.mjs &&
+          node --check skills/agent-harness-kit/scripts/validate-skill-package.mjs
+      - name: Run focused tests
+        run: >-
+          node --test
+          skills/agent-harness-kit/scripts/tests/validate-skill-package.test.mjs
+          skills/agent-harness-kit/scripts/tests/plan-install.test.mjs
+          skills/agent-harness-kit/scripts/tests/render-templates.test.mjs
+          skills/agent-harness-kit/scripts/tests/apply-harness.test.mjs
+          skills/agent-harness-kit/scripts/tests/update-harness.test.mjs
+          skills/agent-harness-kit/scripts/tests/validate-harness.test.mjs
+          skills/agent-harness-kit/scripts/tests/fixtures-acceptance.test.mjs

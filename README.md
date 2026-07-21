@@ -1,0 +1,64 @@
+# agent-harness-kit
+
+This repository is the public GitHub and development container for the
+`agent-harness-kit` skill.
+
+The installable skill package lives under:
+
+```text
+skills/agent-harness-kit/
+```
+
+## Install with the verified skills CLI flow
+
+Preferred multi-skill repository install form:
+
+```bash
+npx skills add https://github.com/<owner>/<repo> --skill agent-harness-kit
+```
+
+Verified optional direct-skill path form:
+
+```bash
+npx skills add https://github.com/<owner>/<repo>/tree/main/skills/agent-harness-kit
+```
+
+`<owner>/<repo>` stays unresolved until the public GitHub repository exists.
+
+## Local development and validation
+
+Refresh the local skill registry when needed:
+
+```bash
+node .agents/scripts/refresh-skill-registry.mjs
+```
+
+Validate the installable package from the repository root:
+
+```bash
+node skills/agent-harness-kit/scripts/validate-skill-package.mjs --root skills/agent-harness-kit
+```
+
+The skill's usage docs and local script flow live in:
+
+- `skills/agent-harness-kit/README.md`
+- `skills/agent-harness-kit/SKILL.md`
+
+## Publication boundary
+
+This feature prepares the repository for manual GitHub hosting only.
+
+- No `publish`, `upload`, or release command is added.
+- No remote install, push, release, or marketplace registration command is run.
+- Public sharing means hosting the repository in Git and sharing its coordinate.
+
+## Public development harness notes
+
+- Root `.opencode/` stays development-harness material only.
+- `progress/archive/` is placeholder-only in the publishable tree.
+- `.agents/skill-registry.md` is generated locally and ignored so public source
+  does not carry machine-specific paths.
+
+## License
+
+MIT. See `LICENSE`.

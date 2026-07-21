@@ -1,0 +1,275 @@
+# AGENTS.md — {{project_name}} Project Map
+
+> This file is the **entry point** for any agent working on this repository.
+> It is NOT a rulebook bible: it is a **map**. Read only what you need when
+> you need it (progressive disclosure).
+
+---
+
+## 1. Before starting (mandatory)
+
+1. Read `progress/current.md` to understand the state the last session left
+   the repo in.
+2. Read `feature_list.json` and select only one active feature at a time.
+3. Read `CHECKPOINTS.md` so the expected review bar is explicit before you
+   edit.
+4. Read `SPEC.md`, the selected feature, and any linked spec.
+5. Read `docs/architecture.md`, `docs/conventions.md`, and
+   `docs/verification.md` before editing.
+
+## 2. Repository map
+
+| File / folder          | What it contains                                          | When to read it                  |
+| ---------------------- | --------------------------------------------------------- | -------------------------------- |
+| `feature_list.json`    | List of tasks with status (pending / in_progress / done)  | Always, at the start             |
+| `progress/current.md`  | State of the current session                              | Always, at the start             |
+| `progress/history.md`  | Append-only log of previous sessions                      | When you need historical context |
+| `docs/architecture.md` | What "doing good work" means in this project              | Before implementing              |
+| `docs/conventions.md`  | Style, naming, and structure rules                        | Before writing code              |
+| `docs/verification.md` | How to verify that your work works                        | Before declaring a task `done`   |
+| `CHECKPOINTS.md`       | Objective criteria for "correct end state"                | Before self-evaluating or closing |
+| `docs/specs/`          | Optional long-form feature specs                          | When the selected feature links one |
+| `src/`                 | Application code                                          | To implement                     |
+
+## 3. Hard rules (non-negotiable)
+
+- **One feature at a time.** Do not mix changes from several tasks in the
+  same session.
+
+- **Do not declare a task `done` unless everything is OK.** Run `{{lint_command}}`
+  and `{{build_command}}`. Both must pass clean. Run `{{test_command}}` when the change
+  has test coverage.
+- **Document what you do** in `progress/current.md` while you work, not at
+  the end.
+- **Leave the repository clean** before closing the session (see §5).
+- **If you do not know something, look in `docs/`** before making it up.
+
+### Provider-native semantic navigation evidence rule
+
+When the active provider offers native semantic navigation or LSP,
+treat it as optional acceleration rather than a harness requirement.
+Verify current official provider documentation before configuring,
+activating, or relying on it.
+
+If a known provider documentation link is stale, unavailable, or
+unusable, search for current official provider documentation before
+acting. If current official documentation cannot be verified, do not
+invent configuration and continue with direct file reads, text/path
+search, docs, tests, and other available tools.
+
+Provider-native navigation output is navigation evidence, not a scope
+decision or proof of complete functional impact. Verify relevant
+findings with the available text/path-search and direct-read tools,
+contracts, specs, or executable checks before deciding, changing code,
+constraining a spec, or issuing a review finding.
+
+### Installed skills
+
+{{installed_skills_block}}
+
+Treat this as the installed-skill inventory declared in
+`.agent-harness/manifest.json`. Do not invent skill-specific behavior
+from a name alone. When local registry evidence is absent or unreadable,
+preserve that uncertainty explicitly.
+
+
+## 3.1 Creating a new feature (mandatory process)
+
+> **STOP. Do NOT write the feature to `feature_list.json` yet.**
+> If the user asks you to create a feature, you MUST complete this
+> process FIRST. Skipping it is a hard rule violation.
+
+> **Owned by the `spec-builder` agent.**
+> Invoke it directly when you want to define a new feature. Other agents
+> must NOT skip ahead and start implementation before the feature exists
+> in `feature_list.json` with `status: "pending"`. The `leader` will refuse
+> to dispatch implementation work for features that don't exist yet — it will
+> point you to `spec-builder` instead.
+
+### Step 1 — Show assumptions
+
+Given the user's request, fill in the blanks and present **all**
+assumptions (technical and non-technical) as a numbered list. Example:
+
+```
+## Feature: <title>
+
+| # | Assumption |
+|---|------------|
+| 1 | ... |
+| 2 | ... |
+| 3 | ... |
+
+Progress: 0/N approved
+```
+
+### Step 2 — Iterate
+
+- The user tells you which assumption numbers they reject.
+- For each rejected assumption, ask **one question at a time** to get
+  the correct definition.
+- After each answer, show:
+  - Updated progress bar (`X/N approved`)
+  - Four alternative assumptions + "other" option for the next
+    rejected item
+
+### Step 3 — Decide spec depth and confirm creation
+
+When the user says the assumptions are OK (or all are approved):
+
+Before producing the preview, the spec-builder must define every decision
+that materially affects observable behavior, contracts, invariants, data
+integrity, failure or operational behavior, acceptance outcomes, or the
+user/developer outcome. A decision must not be left to the implementer
+merely because it is technical or has multiple valid implementations.
+Unresolved outcome-affecting decisions must return to the assumptions
+process. Decisions left to the implementer must be outcome-equivalent,
+non-contractual internal mechanics and include a reason why they cannot
+change the specified outcome.
+
+1. Decide automatically whether the feature is `compact` or `long-form`.
+   Use `compact` only for a small, localized, obvious change with no
+   architectural decision, required implementation skill, important
+   contract, cross-layer impact, significant risk, or ambiguity to
+   preserve. If any of those exists, use `long-form`.
+2. Show a concise spec preview:
+   - Spec depth: `compact | long-form`, with a brief reason
+   - Intent / user outcome
+   - Scope
+   - Out of scope
+   - Contracts / data assumptions
+   - Implementation Constraints, only for `long-form`
+   - Acceptance criteria
+   - Verification
+   - Risks / unknowns, if any
+3. If the user requests changes, update the preview and recalculate the
+   depth. Do not ask the user to choose compact versus long-form.
+4. Ask for explicit approval before writing:
+
+```
+Do you want me to create this feature spec now?
+```
+
+Only continue when the user clearly approves. If the user asks for
+changes, update the preview and ask again.
+
+### Step 4 — Write the spec
+
+When the user approves creating the spec:
+
+1. Before writing anything, validate every required skill planned for a
+   `long-form` spec with `node
+   .agents/scripts/refresh-skill-registry.mjs --require <required
+   names...>`. If the command fails, do not create the feature; return
+   to the spec process and report its exact error output.
+2. Write the feature object to `feature_list.json` with:
+   - `id`: next available from `_meta.next_id`
+   - `name`: snake_case identifier
+   - `title`: human-readable title
+   - `description`: one-paragraph summary
+   - `spec`: optional `docs/specs/<id>_<name>.md` path when depth is
+     `long-form`
+   - `acceptance`: array of verifiable criteria
+   - `status`: `"pending"`
+3. If depth is `long-form`, write the long-form spec to
+   `docs/specs/<id>_<name>.md`. It must include `Implementation
+   Constraints` covering architecture boundaries, required existing
+   patterns, technical decisions, required skills by name, observable
+   outcomes, and any outcome-equivalent non-contractual decisions left
+   to the implementer with a reason for each. It must also include
+   `Repository Knowledge Impact`, stating expected documentation impact
+   and durable decisions already authorized by the approved assumptions.
+4. Increment `_meta.next_id`.
+5. Confirm to the user what was written.
+
+### Feature object template
+
+```json
+{
+  "id": 32,
+  "name": "example_name",
+  "title": "Example title",
+  "description": "Implement GET /foo/bar in the foo module reading from fact_foo.",
+  "spec": "docs/specs/0032_example_name.md",
+  "acceptance": [
+    "FooController exposes GET /foo/bar with appropriate guard",
+    "FooQueryService.getBar() returns the typed DTO",
+    "FooResponseDto with snake_case properties exists in src/foo/dto/",
+    "FooModule registers controller, service, and entity",
+    "Entity registered in root module",
+    "docs/API_ENDPOINTS.md row updated from pending to completed",
+    "{{lint_command}} clean and {{build_command}} succeeds"
+  ],
+  "status": "pending"
+}
+```
+
+## 4. How to pick a task
+
+```
+1. Open feature_list.json
+2. Filter by status == "pending"
+3. Take the one with the lowest "id"
+4. Change its status to "in_progress" and save
+5. Record in progress/current.md: feature, start time, brief plan
+```
+
+## 4.1 Repository stewardship
+
+After implementation and before review, the leader applies the
+repository-steward gate automatically. It invokes `repository-steward`
+when the spec, worker report, changed structural paths, or a prior review
+indicates possible durable documentation impact.
+
+Every implementation report must include `Repository Knowledge Impact`
+with durable-decision, documentation-accuracy, relevant-area, and
+evidence fields. The leader returns incomplete reports to the worker
+before applying the gate.
+
+The steward may edit only `docs/architecture.md`,
+`docs/conventions.md`, `docs/verification.md`, `CHECKPOINTS.md`, and its
+own `progress/steward_<feature_id>_<slug>.md` report. It documents only
+decisions already authorized by the approved feature. It must return
+`BLOCKED` instead of creating a new architectural decision, legitimizing
+an implementation deviation, or editing outside its allowlist.
+
+The reviewer runs only after any steward block is resolved and validates
+the steward's documentation changes together with the implementation.
+
+## 5. Session closeout (lifecycle)
+
+> **Who closes the feature:** the **leader**. After reading a verdict
+> `APPROVED` from the reviewer (in `progress/review_<feature>.md`) and a
+> clear user approval in the conversation, the leader executes steps 1–5
+> below. No fixed keyword is needed: it is enough that the user
+> unequivocally approves closing the feature or the session. If the message
+> is ambiguous, the leader asks for brief confirmation before mutating files.
+
+Before finishing (responsible: leader):
+
+1. If the task is finished and the reviewer approved: set
+   `status: "done"` in `feature_list.json`.
+2. Move the summary from `progress/current.md` to the end of
+   `progress/history.md`.
+3. Empty `progress/current.md`, leaving only the template.
+4. Move the intermediate reports of the just-closed feature
+   (`impl_<feature>.md`, `steward_<feature>.md`, `review_<feature>.md`,
+   `explore_<topic>.md` related) to `progress/archive/`. At the root of
+   `progress/` only `current.md` + `history.md` should remain.
+5. Do not leave temporary files or TODOs without context.
+
+## 6. If you get blocked
+
+- Re-read the relevant section of `docs/`.
+- If a tool is not doing what you expect, **do not invent a workaround**:
+  document the blocker in `progress/current.md` and stop the session.
+
+---
+
+## Project Configuration
+
+- Project name: {{project_name}}
+- Repository type: {{repo_type}}
+- AI provider: {{ai_provider}}
+- Package manager: {{package_manager}}
+- Executable backlog: `feature_list.json`

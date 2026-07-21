@@ -1,0 +1,9 @@
+{
+  "name": "generic-fixture",
+  "private": true,
+  "scripts": {
+    "lint": "node ./scripts/lint.mjs",
+    "build": "node ./scripts/build.mjs",
+    "test": "node ./scripts/test.mjs"
+  }
+}

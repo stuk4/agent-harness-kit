@@ -1,0 +1,62 @@
+{
+  "_meta": {
+    "description": "Public-safe bootstrap backlog for the repository development harness.",
+    "legend": {
+      "pending": "not started",
+      "in_progress": "actively being worked on by an implementer / api-integrator",
+      "done": "completed and reviewed"
+    },
+    "rules": {
+      "require_tests_to_close": false,
+      "valid_status": ["pending", "in_progress", "done", "blocked"]
+    },
+    "next_id": 21
+  },
+  "features": [
+    {
+      "id": 18,
+      "name": "prepare_github_skill_repository",
+      "title": "Prepare GitHub-ready skill repository layout",
+      "description": "Move the distributable skill into a skills/agent-harness-kit package directory and prepare the repository for safe manual publication on GitHub with license, ignore rules, CI validation, and a minimal public development harness.",
+      "acceptance": [
+        "The installable skill is self-contained under skills/agent-harness-kit with SKILL.md name matching its parent directory and current resources moved or referenced safely",
+        "Root repository files document the GitHub publication model, MIT license, validation workflow, and skills CLI installation without adding any remote publish command",
+        "Internal development harness files are reduced to a minimal public-safe state or ignored, with no progress/archive history, secrets, local paths, or active local state intended for publication",
+        ".gitignore and GitHub Actions preserve required source artifacts while excluding local/generated/private artifacts and running only safe validation checks",
+        "Package validation and relevant tests pass against the new skills/agent-harness-kit package root without weakening manifest, checksum, provider, or non-destructive target-repository behavior"
+      ],
+      "status": "done",
+      "spec": "docs/specs/18_prepare_github_skill_repository.md"
+    },
+    {
+      "id": 19,
+      "name": "guided_provider_model_assignment",
+      "title": "Guide provider model assignment for generated agents",
+      "description": "Add an approved, provider-scoped model-assignment step for generated OpenCode agents so the installing AI can discover or receive available models, propose role-appropriate model choices by cost/capability profile, and render model frontmatter only when explicitly approved.",
+      "acceptance": [
+        "OpenCode model discovery is a read-only, provider-scoped step that can use opencode models when available and falls back to user-provided model lists or no explicit assignment without blocking installation",
+        "Plan/render/install contracts support an approved per-agent model assignment for generated base OpenCode agents while preserving the no-model default when no assignment is approved",
+        "Generated OpenCode templates emit model frontmatter only from approved assignment placeholders and never hard-code concrete local model IDs; existing temperature values and other frontmatter choices are unchanged",
+        "The install report and manifest preserve selected model assignments for future non-destructive updates, with normal checksum ownership and conflict behavior for generated agent files",
+        "Verification covers renders with and without model assignments, discovery fallback behavior, invalid model/agent inputs, OpenCode frontmatter validity, unchanged temperature, and user-modified agent conflict preservation"
+      ],
+      "status": "done",
+      "spec": "docs/specs/19_guided_provider_model_assignment.md"
+    },
+    {
+      "id": 20,
+      "name": "clean_public_git_history",
+      "title": "Clean Git history before public repository release",
+      "description": "Rewrite the current repository's Git history into one clean initial public commit, force-update only main and dev on origin, and remove all other branches and tags so the user can manually switch the GitHub repository to public afterward.",
+      "acceptance": [
+        "The local and origin main branches exist, point to the same single clean commit, and that commit message is exactly Initial public release",
+        "The local and origin dev branches exist and point to the exact same commit as main",
+        "No local tags or origin tags remain after the cleanup",
+        "No origin branches remain other than main and dev, and failures caused by protected/default branches are reported without changing GitHub repository settings",
+        "The implementation does not create backups, scan historical secrets, change repository visibility, create releases, publish to any marketplace, or run deploy/upload/publish commands"
+      ],
+      "status": "in_progress",
+      "spec": "docs/specs/20_clean_public_git_history.md"
+    }
+  ]
+}

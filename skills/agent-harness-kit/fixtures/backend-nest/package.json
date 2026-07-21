@@ -1,0 +1,12 @@
+{
+  "name": "backend-nest-fixture",
+  "private": true,
+  "scripts": {
+    "lint": "eslint src --max-warnings=0",
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@nestjs/core": "^10.0.0"
+  }
+}

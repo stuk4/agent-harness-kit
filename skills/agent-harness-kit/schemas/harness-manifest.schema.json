@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/schemas/harness-manifest.schema.json",
+  "title": "Harness manifest",
+  "type": "object",
+  "required": [
+    "manifest_version",
+    "harness_version",
+    "provider",
+    "repo_type",
+    "variant",
+    "use_feature_list",
+    "generated_by",
+    "files",
+    "installed_skills"
+  ],
+  "properties": {
+    "manifest_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "harness_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provider": {
+      "type": "string",
+      "minLength": 1
+    },
+    "repo_type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "variant": {
+      "type": "string",
+      "minLength": 1
+    },
+    "use_feature_list": {
+      "type": "boolean"
+    },
+    "generated_by": {
+      "type": "string",
+      "minLength": 1
+    },
+    "agent_model_assignment": {
+      "type": "object",
+      "required": ["provider", "profile", "source", "agents"],
+      "properties": {
+        "provider": { "type": "string", "minLength": 1 },
+        "profile": { "enum": ["economy", "balanced", "smart", "max_performance"] },
+        "source": { "enum": ["opencode_models", "manual_user"] },
+        "agents": {
+          "type": "object",
+          "propertyNames": { "enum": ["leader", "spec-builder", "implementer", "reviewer", "explorer", "repository-steward"] },
+          "additionalProperties": { "type": "string", "pattern": "^[^\\s/]+/[^\\s]+$" }
+        }
+      },
+      "additionalProperties": true
+    },
+    "files": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^(?!\\.?$)(?!\\./)(?!/)(?![A-Za-z]:/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))(?!\\.agent-harness/manifest\\.json$).+"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/fileEntry"
+      }
+    },
+    "installed_skills": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "checksum": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "fileEntry": {
+      "type": "object",
+      "required": [
+        "checksum"
+      ],
+      "properties": {
+        "checksum": {
+          "$ref": "#/$defs/checksum"
+        },
+        "template": {
+          "type": "string",
+          "pattern": "^templates/(base|providers)/.+\\.tmpl$"
+        },
+        "generator": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "template"
+          ]
+        },
+        {
+          "required": [
+            "generator"
+          ]
+        }
+      ],
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

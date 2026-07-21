@@ -1,0 +1,226 @@
+# Architecture — What Good Work Looks Like
+
+This document defines the technical shape of the {{repo_type}} project. New code should fit this structure instead of inventing a parallel one. Consult before creating new modules, endpoints, or data flows.
+
+## Principles
+
+1. **Modular organization.** Components are isolated by responsibility.
+2. **Domain-first organization.** Business behavior lives in `src/<domain>/`.
+   Each module groups its handlers, services, models, contracts, commands,
+   and schedulers together.
+3. **Root module composes, it does not implement.** The root module wires the
+   app (imports, global config, validation). It is not the place
+   where business logic grows.
+4. **Public vs internal boundaries are explicit.** Public endpoints go through
+   appropriate guards or auth. Internal modules do not expose public interfaces.
+5. **Infrastructure is centralized.** Env validation, global config, logging,
+   middleware, and cross-cutting utilities live in a shared location. Do not
+   duplicate this inside features.
+6. **External data is mapped before it reaches the domain.** Clients expose
+   **normalized** types; **raw** types stay internal. The conversion lives
+   in the client's mapper.
+7. **Authentication is a platform concern.** Auth, tokens, and guards live in
+   dedicated modules. Domain handlers do not reimplement token logic — they
+   just apply guards.
+8. **Tests mirror ownership.** Specs live next to the code they validate, or
+   under a dedicated test directory for integration tests, following the same
+   domain boundaries as production code.
+
+## Audience Model
+
+> **Unknown — to be filled from repository evidence or user input:**
+> - Who are the consumers of this project?
+> - What auth mechanisms are used per audience?
+
+## Project Layout
+
+### `src/<domain>/`
+
+The main business surface. Each module groups everything needed for that
+ domain: handlers, services, models, contracts, mappers, commands, and
+ schedulers.
+
+> **Unknown — to be filled from repository evidence or user input:**
+> - List the existing domains/modules.
+> - Describe the responsibility of each.
+
+### `src/clients/` (if applicable)
+
+External data clients per source. **They do not expose public endpoints** —
+only providers consumable from domain services.
+
+> **Unknown — to be filled from repository evidence or user input:**
+> - List the existing external clients.
+
+Each client includes a mapper with **raw** types separated from
+**normalized** types (repo rule).
+
+### Shared infrastructure
+
+Cross-cutting infrastructure and shared configuration.
+
+> **Unknown — to be filled from repository evidence or user input:**
+> - Where do env validation, global config, logging, and shared utilities live?
+
+It is not a dumping ground: if something is feature-specific, it lives in
+that feature.
+
+### Test directory
+
+Integration tests with the project's test runner. Unit specs live next to
+the code.
+
+## Feature Module Shape
+
+Each domain module should prefer the following responsibilities:
+
+- `handlers/` or `controllers/` — public endpoints. Input validation via
+  contracts and guard application. No business logic.
+- `services/` — domain logic, queries, orchestration.
+- `models/` or `entities/` — data models.
+- `dto/` or `contracts/` — request/response contracts with validation.
+- `mappers/` — pure transformations between payloads and domain models.
+- `commands/` — CLI or background commands.
+- `interfaces/` — contracts and enums.
+- `<feature>.module.ts` or equivalent — module composition.
+
+Base module pattern:
+
+> **Unknown — to be filled from repository evidence or user input:**
+> - What is the module composition pattern for this project?
+
+Do not bypass these boundaries just to save a file. If logic is reusable
+across domains, it lives in the shared infrastructure or clients. If it is
+feature-specific, keep it inside the owning feature.
+
+### Handler composition inside a feature
+
+- A handler is the public entrypoint, not where every responsibility piles up.
+- Do not mix queries, payload transformations, and validation logic inside the
+  handler.
+- Move orchestration into the service (or split into query and command
+  services when the flows are distinct).
+- Keep the handler focused on routing, input validation, and delegation to
+  the service.
+
+## Runtime Boundaries
+
+### Request flow
+
+```text
+Incoming request
+  -> global middleware (logging)
+  -> guard (auth / role check)
+  -> validation (contracts with validation)
+  -> handler
+  -> service (repositories / external client)
+  -> mapper when applicable
+  -> shaped response (response contract)
+```
+
+### Background flow (CLI or scheduler)
+
+```text
+Trigger (CLI command or scheduler)
+  -> service
+  -> checkpoint (already processed?)
+  -> external client (src/clients/...)
+  -> mapper raw -> normalized
+  -> repository (idempotent upsert)
+  -> mark processed
+```
+
+CLI commands should be idempotent. Any individual command must be runnable in
+isolation.
+
+## Data Access and HTTP
+
+- Inject repositories or data access layers. Do not instantiate them by hand.
+- For external calls, always go through the dedicated client in `src/clients/<source>/`.
+  Do not use raw HTTP directly from a domain service.
+- Each client has its own module, exposes normalized types, and hides the
+  source's auth, retries, and error handling.
+- Keep error handling and retries centralized in the client, not scattered
+  across consumers.
+
+## Mapping and Models
+
+- Domain services receive normalized types from clients.
+- Handlers respond with response contracts, not raw models.
+- Mappers are deterministic and side-effect free — no IO, no caching, no
+  HTTP calls.
+- **Raw** types (the exact shape of the external source) live inside the
+  client and are not exported. **Normalized** types are the client's public
+  contract.
+
+## Background Commands and Schedulers
+
+### Commands
+
+Each command lives under `src/<domain>/commands/` with a `domain:action`
+name.
+
+Rules:
+
+- **Idempotent.** Running the command twice must not duplicate rows.
+- Backed by checkpointing for resume.
+- Reuses the service — the command only orchestrates.
+- Also registered in the bootstrap flow when it should run in the initial seed.
+
+### Schedulers
+
+Each scheduler lives in the domain module and reuses the service.
+Always register with an explicit name so it can be managed.
+
+Before creating a new scheduler, check the existing registry to avoid name
+ collisions.
+
+## Configuration and Environment Variables
+
+- Every new env must be added to the validation schema.
+- Inject configuration service. Do not read environment variables directly
+  from domain services.
+- Envs are validated on boot.
+
+> **Unknown — to be filled from repository evidence or user input:**
+> - What are the current main environment variables?
+
+## Future Structure
+
+> **Unknown — to be filled from repository evidence or user input:**
+> - What modules, endpoints, or capabilities are planned?
+
+## Future Implementation Checklist
+
+> **Unknown — to be filled from repository evidence or user input:**
+> - What upcoming features or improvements are planned?
+
+## Rules for New Modules
+
+1. **No throwaway endpoints.** Public interfaces are created when the module is
+   ready to be consumed, not before.
+2. **Every public endpoint carries appropriate guards** — no exceptions.
+3. **Client modules (`src/clients/`)** do not expose public endpoints — only
+   providers.
+4. **Before creating a new background job**, check the existing registry to
+   avoid name collisions.
+5. **Every new external client** must include a mapper with raw types
+   separated from normalized ones.
+
+## What Not To Do
+
+- Do not put business rules in the root module or bootstrap file.
+- Do not read environment variables directly from domain services — inject
+  configuration.
+- Do not let raw payloads from external sources reach handlers or the DB
+  without going through a mapper.
+- Do not instantiate raw HTTP directly inside a domain service — go through
+  the client.
+- Do not return raw models as responses — use response contracts.
+- Do not reimplement auth logic inside a domain handler — apply the guard.
+- Do not skip checkpointing in background flows — idempotency is part of the
+  contract.
+- Do not disable schema sync to avoid diagnosing a schema error — fix the
+  model.
+- Do not add cross-feature imports when the dependency should live in shared
+  infrastructure or clients.

@@ -1,0 +1,50 @@
+# CHECKPOINTS — Final State Evaluation
+
+> In multi-agent systems the destination is evaluated, not the path.
+> These are objective checkpoints a reviewer can use to decide if the
+> project is healthy.
+
+## C1 — Harness is complete
+
+- [ ] Required harness files exist: `AGENTS.md`, `feature_list.json`,
+      `CHECKPOINTS.md`, `progress/current.md`, `progress/history.md`.
+- [ ] Durable docs exist: `docs/architecture.md`, `docs/conventions.md`,
+      `docs/verification.md`.
+- [ ] Manifest ownership exists: `.agent-harness/manifest.json` and
+      `.agent-harness/install-report.md`.
+- [ ] `{{lint_command}}` clean and `{{build_command}}` passes.
+
+## C2 — State is coherent
+
+- [ ] `feature_list.json` is valid JSON.
+- [ ] At most one feature `in_progress` in `feature_list.json`.
+- [ ] Every `done` feature has associated tests that pass.
+- [ ] `progress/current.md` is empty or describes the active session
+      (no leftover debris from previous sessions).
+
+## C3 — Code respects architecture
+
+- [ ] `src/` only contains modules planned in `docs/architecture.md`.
+
+## C4 — Verification is real
+
+> Note: this checkpoint is paused until the repo has unit test coverage.
+> The reviewer must not reject for C4 today. Reactivate when the test suite
+> is introduced.
+
+- [ ] Tests exist for each module in `src/`.
+- [ ] Tests use temporary directories, not filesystem mocks.
+- [ ] `{{test_command}}` shows ok.
+
+## C5 — Session closed properly
+
+- [ ] No suspicious untracked files (`*.tmp`, build artifacts outside
+      `.gitignore`).
+- [ ] `progress/history.md` has an entry for the last session.
+- [ ] The last worked feature is reflected in its correct state.
+
+---
+
+**How to use this file:** a reviewer agent goes through each checkbox,
+marks `[x]` or `[ ]`, and rejects session closeout if empty boxes remain
+in C1–C5.
