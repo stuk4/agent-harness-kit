@@ -9,6 +9,7 @@ repository does not support yet.
 node .agents/scripts/refresh-skill-registry.mjs
 ```
 
+- Confirm `git diff --check` passes.
 - Confirm changed JSON parses.
 - Confirm changed Markdown has no broken local paths introduced by the
   feature.
@@ -47,6 +48,18 @@ Run the script against a fixture or temporary repository using its
 read-only/dry-run mode first. For writing behavior, verify outputs in a
 disposable copy.
 
+For install/update lifecycle changes:
+
+- Run the standard orchestrated flow in dry-run before apply.
+- Verify required preflight conflicts abort before mutation.
+- Verify status and exit behavior stays exact:
+  - `0`: complete, or partial only when already authorized.
+  - `1`: usage or operational failure.
+  - `2`: invalid installed harness / invalid post-validation.
+  - `3`: unauthorized partial result.
+- Verify cleanup removes only the owned system-temporary workspace and
+  reports the exact path when cleanup fails.
+
 For provider model-discovery or assignment changes:
 
 - Confirm provider discovery success returns deterministic available
@@ -76,18 +89,28 @@ For semantic-navigation guidance changes:
 - Parse JSON files with Node.
 - When `feature_list.json` is part of the changed contract, confirm it is
   required, valid JSON, and allows at most one `in_progress` feature.
+- When installation configuration changes, validate representative valid
+  and invalid approved-configuration examples, including all five command
+  states and explicit `provider_default` or `per_agent` model-policy
+  shapes.
 - When manifest schema or manifest-writing behavior changes for
   provider-scoped agent model assignment, confirm the stored assignment
   keeps only selected approved values needed for later rendering and
   excludes raw discovery output and unapproved proposals.
+- When manifest ownership changes, confirm version 2 records approved
+  configuration, `managed_static`/`seeded_mutable` ownership, and the
+  expected required artifact set.
+- For legacy-manifest migration changes, verify known mutable paths
+  migrate without overwriting current target bytes and that missing model
+  approval blocks completion.
 - Validate representative valid and invalid examples when a schema
   changes.
 - Confirm deterministic ordering where the contract requires it.
 
 ## Templates
 
-- Render representative backend, frontend, and generic configurations
-  when those variants exist.
+- Render representative backend, frontend, fullstack, and generic
+  configurations when those variants exist.
 - When OpenCode provider-agent templates change, render representative
   agents and verify their file-agent frontmatter against current
   official OpenCode documentation/schema or an equivalent local
@@ -112,6 +135,13 @@ For semantic-navigation guidance changes:
 - When base harness templates change, compare them against the canonical
   `datoschile-api` harness shape and confirm the result is a faithful
   abstraction rather than a newly invented layout.
+- Confirm generic output does not make affirmative backend/frontend/
+  framework/persistence/scheduling/ingestion/layout claims without
+  evidence.
+- Confirm configured commands render exactly, not-configured commands
+  render only as non-executable prose, and no rendered file contains
+  executable `null`, `undefined`, empty command blocks, or unresolved
+  command placeholders.
 - Confirm no unresolved placeholders remain.
 - Confirm base templates contain no provider-specific paths or
   DatosChile-specific target names, paths, architecture, commands, or
@@ -141,6 +171,39 @@ Every update-related feature must verify:
    updates when no replacement is supplied, and preserve conflicting
    user-modified managed agent files instead of silently removing or
    replacing their `model:` lines.
+8. Seeded-mutable files are never overwritten by normal update, even when
+   their current bytes still match the original seed checksum.
+9. Explicit repair recreates only absent recognized seeded-mutable paths
+   and rejects existing, unknown, unmanaged, or escaping paths.
+
+## Harness Lifecycle Hardening
+
+- Verify the install plan remains blocked until every required approved
+  decision resolves; detection alone never counts as approval.
+- Verify explicit `provider_default` approval omits `model:` for the
+  entire generated OpenCode inventory, while `per_agent` approval covers
+  the exact generated inventory.
+- Verify `.agent-harness/install-report.md` exists after successful
+  apply/update, includes the required sections, and stays coherent with
+  the manifest and machine-readable result.
+- Verify generated instructions preserve the external-maintenance versus
+  named-agent boundary, require named-agent handoff, and require an
+  OpenCode restart/fresh session after agent or config-time changes.
+- Verify the generated registry refresh script is deterministic,
+  `--require` failures leave previous registry bytes unchanged, and the
+  script modifies only `.agents/skill-registry.md`.
+- Verify public `validate-harness.mjs` checks the fixed required artifact
+  set independently of manifest enumeration and covers provider/model/
+  frontmatter/ownership/report/lifecycle relationships.
+- Verify current lifecycle-state checks cover `feature_list.json`,
+  `progress/current.md`, active reports, approved review relationships,
+  and closeout prerequisites.
+- Verify deterministic lifecycle coverage exercises specification,
+  leader activation, implementation, steward gate, approved review,
+  explicit user-approved closeout, history append, current reset, and
+  report archival without live model calls.
+- Verify relevant negative lifecycle cases for actor misuse, missing
+  approval evidence, malformed mutable state, and managed-static drift.
 
 ## Package Validation
 

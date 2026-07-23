@@ -74,9 +74,10 @@ resources.
 
 ```text
 inspect target repository
--> resolve configuration and unknowns
+-> resolve explicit approved configuration and model policy
 -> plan deterministic actions
 -> render candidate files
+-> dry-run the standard flow first
 -> apply only authorized safe actions
 -> write manifest and report
 -> validate installed harness
@@ -86,11 +87,47 @@ Planning and applying are separate operations. Inspection and planning
 must not mutate the target repository except for an explicitly requested
 plan output.
 
+The standard installation entry point is the orchestrated dry-run/apply
+flow. It uses an owned system-temporary workspace for transient plans,
+renders, and intermediate validation inputs; the workspace stays outside
+the target repository and must be cleaned on complete, partial, failed,
+and thrown-error paths. Explicit standalone plan/render outputs remain
+user-owned instead of becoming required installed artifacts.
+
+## Maintenance And Lifecycle Boundary
+
+- The external maintenance actor owns only inspection, approved
+  configuration collection, OpenCode model discovery, planning,
+  rendering, dry-run/apply/update/repair, validation, and maintenance
+  reporting.
+- After install or update, project feature work transfers to the named
+  harness agents rather than continuing in the external maintenance
+  session.
+- Generated instructions must require named-agent handoff and must not
+  allow a generic assistant to substitute for a missing named agent.
+- When OpenCode agent or config-time files change, the result must mark
+  `reload_required: true` and tell the user to quit and restart OpenCode
+  or begin a fresh session before project lifecycle work continues.
+
 ## Ownership And Update Safety
 
 `.agent-harness/manifest.json` records files managed by the installer,
 their source templates, installed checksums, harness version, provider,
-variant, and installed skills.
+variant, installed skills, approved configuration, and per-file
+ownership.
+
+Manifest version 2 is the active ownership contract:
+
+- `managed_static` files are installer-owned exact-byte outputs. Their
+  current checksum must match the recorded checksum before overwrite and
+  during validation.
+- `seeded_mutable` files are installer-seeded lifecycle files whose
+  recorded checksum remains provenance for the seed rather than an exact
+  future-byte requirement.
+- Normal update never overwrites an existing seeded-mutable file, even
+  when its current bytes still match the original seed.
+- Explicit repair may recreate only an absent recognized seeded-mutable
+  path.
 
 When a provider feature introduces approved per-agent render selections,
 the manifest may additionally preserve only the selected provider-scoped
@@ -102,9 +139,18 @@ matches the checksum recorded at the previous successful install/update.
 If it differs, the file is user-modified and the update must report a
 conflict without overwriting it.
 
-`feature_list.json` and `CHECKPOINTS.md` are always managed harness files
-for newly generated installs and updates. They use the same manifest
-ownership and checksum protections as any other managed file.
+Seeded-mutable lifecycle files include `feature_list.json`,
+`CHECKPOINTS.md`, the durable docs under `docs/`, `progress/current.md`,
+`progress/history.md`, and `.agents/skill-registry.md` when installed by
+the harness. Managed-static infrastructure includes generated OpenCode
+agent files, `.agents/scripts/refresh-skill-registry.mjs`,
+`.agent-harness/install-report.md`, and other installer-owned static
+outputs.
+
+Legacy manifest version 1 installs migrate conservatively: known mutable
+paths become `seeded_mutable`, other recorded paths remain conservative
+static entries, recorded checksums are preserved as-is, and migration
+must not overwrite current target bytes merely to update metadata.
 
 Unmanaged existing files are never adopted or overwritten implicitly.
 This includes unmanaged provider-native config files and alternate
@@ -138,9 +184,9 @@ behavior or precedence.
 
 ## Provider Boundary
 
-The MVP implements OpenCode only. The architecture must permit future
-providers without embedding OpenCode paths into base templates or core
-planning logic.
+Currently supports OpenCode only. The architecture preserves a boundary
+for future providers without embedding OpenCode paths into base templates
+or presenting unsupported providers as operational.
 
 Provider-native discovery remains provider-scoped, read-only inspection.
 For OpenCode, model discovery may inspect `opencode models` during setup,
@@ -149,13 +195,17 @@ target-repository mutation. Discovery failure becomes an unavailable
 result with fallback to manual user input or provider defaults rather
 than blocking harness installation.
 
-Approved OpenCode model selection is stored and applied only at the
-generated agent-file level. OpenCode agent templates may render optional
-`model:` frontmatter for supported generated base roles only from an
-approved per-agent assignment. Without an approved assignment, generated
-agents omit `model:` and rely on the provider default model behavior.
-This feature does not change the separately approved agent
-`temperature` values.
+OpenCode initial install and update require an explicit approved model
+policy. The policy is either:
+
+- `provider_default`, which intentionally omits `model:` from every
+  generated OpenCode agent and relies on provider behavior for the exact
+  generated inventory; or
+- `per_agent`, which records an approved provider-scoped model for every
+  generated OpenCode agent in that plan.
+
+Missing model assignment is not silent approval. This feature does not
+change the separately approved agent `temperature` values.
 
 The OpenCode adapter may additionally manage root `opencode.json` as a
 provider-native config artifact only through explicit LSP opt-in during
@@ -182,9 +232,15 @@ turning semantic navigation into a required base-harness capability.
 
 ## Skills Boundary
 
-Installed skills are indexed by name and path. Skill reports are evidence
-for proposing harness updates, not authorization to overwrite prompts.
-Changes to user-modified agent files remain conflicts requiring review.
+Installed skills are indexed through the generated
+`.agents/scripts/refresh-skill-registry.mjs` script and
+`.agents/skill-registry.md` output. The script is installer-owned static
+infrastructure; the registry is seeded mutable so deterministic refreshes
+and later skill discovery do not invalidate the harness.
+
+Skill reports and registry output are evidence for proposing harness
+updates, not authorization to overwrite prompts. Changes to
+user-modified agent files remain conflicts requiring review.
 
 ## Testing Boundary
 

@@ -57,10 +57,15 @@ function parseCliArgs(argv) {
 
 function validatePlan(plan) {
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('Plan must be a JSON object.');
+  if (plan.plan_status === 'blocked') throw new Error('Blocked plans cannot be rendered. Resolve every pending decision first.');
+  if (plan.plan_status !== undefined && plan.plan_status !== 'ready') throw new Error(`Unsupported plan_status: ${plan.plan_status}`);
   if (typeof plan.mode !== 'string' || plan.mode.trim() === '') throw new Error('Plan must include a string mode.');
   if (!Array.isArray(plan.actions)) throw new Error('Plan must include an actions array.');
   if (plan.agent_model_assignment !== undefined) {
-    plan.agent_model_assignment = normalizeAgentModelAssignment(plan.agent_model_assignment, { provider: plan.provider });
+    plan.agent_model_assignment = normalizeAgentModelAssignment(plan.agent_model_assignment, {
+      agentRoles: plan.generated_agents,
+      provider: plan.provider,
+    });
   }
 }
 
@@ -173,6 +178,7 @@ function formatReport(report) {
 }
 
 export async function renderPlan({ outPath, plan, repoPath }) {
+  validatePlan(plan);
   const packageRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
   const report = createReport(plan, outPath);
   const contractPath = resolve(packageRoot, 'templates/PLACEHOLDER_CONTRACT.md');

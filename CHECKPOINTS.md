@@ -31,3 +31,25 @@
   validation only, internal report history is placeholder-only or
   ignored, and root/public artifacts contain no secrets or absolute local
   paths.
+- [ ] C18 - Render/apply/update work uses a fully approved configuration:
+  project name, repo type, OpenCode provider, package manager, all five
+  command states, and an explicit model policy; detection remains
+  advisory.
+- [ ] C19 - Stack-specific output stays evidence-bounded: backend,
+  frontend, fullstack, and generic outputs are appropriate, generic stays
+  neutral, and no executable null/undefined/empty command or unresolved
+  command placeholder is emitted.
+- [ ] C20 - The standard orchestrated flow uses an owned system-temporary
+  workspace, cleans it on every result path, and preserves user-owned
+  config files and explicit standalone outputs.
+- [ ] C21 - Manifest version 2 ownership and migration stay conservative:
+  managed-static checksum conflicts are preserved, seeded-mutable drift is
+  allowed, normal update never overwrites seeded-mutable files, and
+  repair recreates only absent allowlisted seeded paths.
+- [ ] C22 - Required actions, final status, exit behavior, install-report
+  coherence, named-agent handoff, and OpenCode reload guidance all match
+  the approved contract.
+- [ ] C23 - Complete validation and verification cover the fixed required
+  artifact set, provider/model/agent/report relationships, registry
+  behavior, lifecycle-state coherence, and the deterministic named-agent
+  fixture through approved closeout when relevant.

@@ -10,7 +10,7 @@
       "require_tests_to_close": false,
       "valid_status": ["pending", "in_progress", "done", "blocked"]
     },
-    "next_id": 21
+    "next_id": 24
   },
   "features": [
     {
@@ -55,8 +55,61 @@
         "No origin branches remain other than main and dev, and failures caused by protected/default branches are reported without changing GitHub repository settings",
         "The implementation does not create backups, scan historical secrets, change repository visibility, create releases, publish to any marketplace, or run deploy/upload/publish commands"
       ],
-      "status": "in_progress",
+      "status": "done",
       "spec": "docs/specs/20_clean_public_git_history.md"
+    },
+    {
+      "id": 21,
+      "name": "update_public_install_coordinate",
+      "title": "Update public installation coordinate documentation",
+      "description": "Replace the placeholder GitHub installation coordinate in user-facing skill documentation with the real repository URL https://github.com/stuk4/agent-harness-kit, then create and push a documentation branch for review without tags, releases, publish commands, visibility changes, or merges.",
+      "acceptance": [
+        "README.md uses https://github.com/stuk4/agent-harness-kit in the preferred skills CLI install command and the direct skill-path install command",
+        "skills/agent-harness-kit/README.md uses the same real repository coordinate in its install commands",
+        "skills/agent-harness-kit/SKILL.md uses the same real repository coordinate in its install guidance",
+        "No <owner>/<repo> placeholder remains in README.md, skills/agent-harness-kit/README.md, or skills/agent-harness-kit/SKILL.md",
+        "SPEC.md, durable docs, and historical feature specs are not modified solely for this placeholder replacement",
+        "A documentation branch created from dev is pushed to origin, with a clear task-related name such as docs/update-public-install-coordinate; creating a PR to dev is allowed when credentials and tooling permit, but merging is out of scope",
+        "The implementation does not create tags, releases, publish/upload commands, marketplace registration, visibility changes, force pushes, or merges to dev/main"
+      ],
+      "status": "done"
+    },
+    {
+      "id": 22,
+      "name": "harden_harness_installation_lifecycle",
+      "title": "Harden harness installation, ownership, handoff, and validation",
+      "description": "Make OpenCode harness installation require explicit repository, command, and model decisions; separate external maintenance from the named-agent feature lifecycle; add stack-neutral rendering, temporary workspace cleanup, mutable-file ownership, persistent install reporting, complete required references, strict completion outcomes, conservative migration, and full structural and lifecycle validation.",
+      "acceptance": [
+        "Initial installation cannot render or apply until the project identity, repository type, OpenCode provider, package manager, lint/build/test/type-check/start command states, and either per-agent or provider-default model policy are explicitly approved and durably recorded",
+        "Generated instructions and OpenCode agent definitions establish that the external installer owns only infrastructure maintenance and must hand off project feature work to the authorized spec-builder, leader, implementer, repository-steward, reviewer, and explorer roles",
+        "Backend, frontend, fullstack, and generic renders use stack-appropriate evidence, and the generic variant contains no affirmative backend architecture assumptions or executable null command values",
+        "The standard install flow keeps plans and rendered candidates in a cleaned system-temporary workspace while preserving explicitly requested standalone outputs as user-owned files",
+        "The manifest distinguishes managed_static from seeded_mutable files, validates static checksums without treating legitimate lifecycle mutations as drift, and migrates legacy manifests without overwriting current target bytes",
+        "The persistent install report records approved decisions, ownership, actions, conflicts, validation, final complete/partial/failed status, OpenCode reload requirements, and named-agent handoff, and validation checks its coherence",
+        "Generated harnesses no longer require an absent SPEC.md, include a deterministic refresh-skill-registry script and mutable registry output, and contain no other mandatory references to absent artifacts",
+        "Apply and update use documented complete, partial, and failed outcomes and exit codes; unresolved decisions, mandatory conflicts, missing required actions, unsafe overwrites, and invalid post-validation cannot report successful completion",
+        "Validation covers the complete required file set, OpenCode agents and frontmatter, approved model policy, provider correspondence, schemas, ownership, static checksums, mutable state, skill references, install report, and feature/progress/report relationships",
+        "Verification exercises install and render behavior for all four repository variants, legacy migration, non-destructive conflicts, temporary cleanup, status and exit-code behavior, and a deterministic full named-agent feature lifecycle through approved closeout without live model calls"
+      ],
+      "status": "done",
+      "spec": "docs/specs/22_harden_harness_installation_lifecycle.md"
+    },
+    {
+      "id": 23,
+      "name": "document_post_install_usage_diagrams",
+      "title": "Document post-install harness usage diagrams",
+      "description": "Add the approved literal post-install lifecycle diagram to the repository README and require the external maintenance actor to show the approved literal quick guide after a successful initial harness apply, while preserving reload and handoff behavior without changing target-repository, CLI, manifest, schema, or checksum contracts.",
+      "acceptance": [
+        "The root README.md contains the exact approved large post-install lifecycle diagram, preserving its heading, text, box drawing, arrows, order, and named-agent flow",
+        "skills/agent-harness-kit/SKILL.md contains the exact approved quick-guide block as a mandatory final-response template for the external maintenance actor",
+        "The quick guide is required only after an initial install-harness apply result is complete or is an explicitly authorized partial, and is not presented as success guidance after dry-run, blocked, failed, update, repair, or validation-only operations",
+        "When reload_required is true, restart or fresh-session guidance appears before the literal quick guide, after which the external actor hands off and stops without invoking or impersonating installed named agents",
+        "skills/agent-harness-kit/README.md documents the post-install display trigger and external-maintenance boundary without contradicting SKILL.md",
+        "No target-repository README, generated harness file, install report, CLI/JSON result, manifest, ownership, checksum, or schema contract is added or changed by this feature",
+        "Verification compares both approved diagram blocks literally and confirms SKILL frontmatter, package validation, Markdown integrity, success/failure trigger wording, and absence of local paths or secrets"
+      ],
+      "status": "done",
+      "spec": "docs/specs/23_document_post_install_usage_diagrams.md"
     }
   ]
 }

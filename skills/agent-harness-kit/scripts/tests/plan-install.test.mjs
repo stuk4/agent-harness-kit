@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { OPENCODE_LSP_CONFIG_PATH, OPENCODE_LSP_CONFIG_TEMPLATE_PATH } from '../lib/opencode-config.mjs';
+import { writeApprovedConfiguration } from './helpers/approved-configuration.mjs';
 
 const execFileAsync = promisify(execFile);
 const cliPath = fileURLToPath(new URL('../plan-install.mjs', import.meta.url));
@@ -56,9 +57,19 @@ function diffTree(before, after) {
   return after.filter((entry) => !before.includes(entry));
 }
 
-async function runCli(args, expectFailure = false) {
+async function runCli(args, expectFailure = false, withApprovedConfig = true) {
+  let configDirectory = null;
   try {
-    return await execFileAsync(process.execPath, [cliPath, ...args]);
+    let finalArgs = [...args];
+    const repoIndex = finalArgs.indexOf('--repo');
+    const providerIndex = finalArgs.indexOf('--provider');
+    const provider = providerIndex >= 0 ? finalArgs[providerIndex + 1] : 'opencode';
+    if (withApprovedConfig && repoIndex >= 0 && provider === 'opencode' && !finalArgs.includes('--config') && !finalArgs.includes('--agent-model-assignment')) {
+      const config = await writeApprovedConfiguration(finalArgs[repoIndex + 1]);
+      configDirectory = config.directory;
+      finalArgs = [...finalArgs, '--config', config.path];
+    }
+    return await execFileAsync(process.execPath, [cliPath, ...finalArgs]);
   } catch (error) {
     if (!expectFailure) throw error;
     return {
@@ -66,6 +77,8 @@ async function runCli(args, expectFailure = false) {
       stderr: error.stderr,
       stdout: error.stdout,
     };
+  } finally {
+    if (configDirectory) await rm(configDirectory, { force: true, recursive: true });
   }
 }
 
@@ -93,27 +106,32 @@ test('plans backend installation deterministically without mutating the repo', a
   assert.equal(secondRun.stdout, firstRun.stdout);
   assert.deepEqual(after, before);
   assert.equal(plan.provider, 'opencode');
+  assert.equal(plan.plan_status, 'ready');
+  assert.deepEqual(plan.pending_decisions, []);
+  assert.deepEqual(plan.generated_agents, ['explorer', 'implementer', 'leader', 'repository-steward', 'reviewer', 'spec-builder']);
+  assert.deepEqual(plan.model_policy, { approved: true, mode: 'provider_default', provider: 'opencode' });
+  assert.equal(plan.actions.every((action) => action.required === true), true);
   assert.equal(plan.repo_type, 'backend');
   assert.equal(plan.package_manager, 'pnpm');
   assert.equal(plan.use_feature_list, true);
-  assert.equal(plan.summary.create, 16);
-  assert.equal(plan.summary.skip, 1);
+  assert.equal(plan.summary.create, 19);
+  assert.equal(plan.summary.skip, 0);
   assert.equal(plan.summary.update, 0);
   assert.equal(plan.summary.conflict, 0);
   assert.deepEqual(plan.actions.map((action) => action.path), [...plan.actions.map((action) => action.path)].sort((left, right) => left.localeCompare(right)));
   assert.deepEqual(
     plan.actions.filter((action) => action.type === 'create').map((action) => action.path),
-    ['.agent-harness/install-report.md', '.agent-harness/manifest.json', ...OPENCODE_AGENT_PATHS, 'AGENTS.md', 'CHECKPOINTS.md', 'docs/architecture.md', 'docs/conventions.md', 'docs/verification.md', 'feature_list.json', 'progress/current.md', 'progress/history.md'],
+    ['.agent-harness/install-report.md', '.agent-harness/manifest.json', '.agents/scripts/refresh-skill-registry.mjs', '.agents/skill-registry.md', ...OPENCODE_AGENT_PATHS, 'AGENTS.md', 'CHECKPOINTS.md', 'docs/architecture.md', 'docs/conventions.md', 'docs/verification.md', 'feature_list.json', 'progress/archive/.gitkeep', 'progress/current.md', 'progress/history.md'],
   );
   assert.deepEqual(
     plan.actions.filter((action) => action.type === 'skip').map((action) => action.path),
-    ['progress/archive/.gitkeep'],
+    [],
   );
   assert.deepEqual(
     plan.actions.filter((action) => action.path.startsWith('.opencode/agents/')).map((action) => action.path),
     OPENCODE_AGENT_PATHS,
   );
-  assert.match(plan.warnings.join('\n'), /progress\/archive\/\.gitkeep/);
+  assert.doesNotMatch(plan.warnings.join('\n'), /progress\/archive\/\.gitkeep/);
 });
 
 test('reports unmanaged required files as conflicts in a frontend-shaped repo', async (t) => {
@@ -155,6 +173,7 @@ test('uses manifest ownership for update and conflict decisions in a generic rep
     'AGENTS.md': agentsContents,
     'CHECKPOINTS.md': checkpointsContents,
     '.agent-harness/manifest.json': JSON.stringify({
+      manifest_version: 1,
       files: {
         'AGENTS.md': { checksum: sha256(Buffer.from(agentsContents)) },
         'CHECKPOINTS.md': { checksum: sha256(Buffer.from('# Original checkpoints\n')) },
@@ -172,11 +191,15 @@ test('uses manifest ownership for update and conflict decisions in a generic rep
 
   assert.deepEqual(after, before);
   assert.equal(plan.repo_type, 'generic');
-  assert.match(plan.unknowns.join('\n'), /Repository type remains unresolved/);
+  assert.equal(plan.detected.repo_type, 'generic');
+  assert.equal(plan.detected.status, 'detected_not_approved');
+  assert.equal(plan.configuration.repo_type, 'generic');
   assert.equal(agentsAction.type, 'update');
   assert.equal(agentsAction.reason, 'managed_checksum_match');
-  assert.equal(checkpointsAction.type, 'conflict');
-  assert.equal(checkpointsAction.reason, 'managed_checksum_mismatch');
+  assert.equal(agentsAction.ownership, 'managed_static');
+  assert.equal(checkpointsAction.ownership, 'seeded_mutable');
+  assert.equal(checkpointsAction.type, 'skip');
+  assert.equal(checkpointsAction.reason, 'seeded_mutable_preserved');
 });
 
 test('reports unmanaged existing OpenCode agent files as conflicts', async (t) => {
@@ -219,8 +242,10 @@ test('plans root OpenCode LSP config only with explicit opt-in and never adds fo
   const opencodeConfigAction = withOptIn.actions.find((action) => action.path === OPENCODE_LSP_CONFIG_PATH);
   assert.deepEqual(opencodeConfigAction, {
     managed: false,
+    ownership: 'managed_static',
     path: OPENCODE_LSP_CONFIG_PATH,
     reason: 'missing_target',
+    required: true,
     template: OPENCODE_LSP_CONFIG_TEMPLATE_PATH,
     type: 'create',
   });
@@ -293,7 +318,7 @@ test('writes only the requested plan file and parent directories when --out is p
   assert.equal(planFromDisk.provider, 'opencode');
 });
 
-test('accepts approved agent model assignments and rejects invalid model assignment input before mutation', async (t) => {
+test('legacy assignment input cannot bypass the approved configuration gate', async (t) => {
   const repoPath = await mkdtemp(join(tmpdir(), 'plan-install-models-'));
   const tempRoot = await mkdtemp(join(tmpdir(), 'plan-install-models-temp-'));
   t.after(() => Promise.all([rm(repoPath, { force: true, recursive: true }), rm(tempRoot, { force: true, recursive: true })]));
@@ -312,10 +337,11 @@ test('accepts approved agent model assignments and rejects invalid model assignm
     agents: { reviewer: 'openai/gpt-5' },
   }, null, 2)}\n`);
 
-  const plan = JSON.parse((await runCli(['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', '--agent-model-assignment', assignmentPath, '--json'])).stdout);
+  const plan = JSON.parse((await runCli(['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', '--agent-model-assignment', assignmentPath, '--json'], false, false)).stdout);
   assert.deepEqual(await snapshotTree(repoPath), before);
-  assert.equal(plan.model_assignment_status, 'supplied_manually');
-  assert.equal(plan.agent_model_assignment.agents.reviewer, 'openai/gpt-5');
+  assert.equal(plan.plan_status, 'blocked');
+  assert.deepEqual(plan.actions, []);
+  assert.equal(plan.pending_decisions.includes('model_policy'), true);
 
   await writeFile(assignmentPath, `${JSON.stringify({
     provider: 'opencode',
@@ -324,10 +350,31 @@ test('accepts approved agent model assignments and rejects invalid model assignm
     approved: true,
     agents: { reviewer: 'not a model id' },
   }, null, 2)}\n`);
-  const invalid = await runCli(['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', '--agent-model-assignment', assignmentPath, '--json'], true);
+  const invalid = await runCli(['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', '--agent-model-assignment', assignmentPath, '--json'], true, false);
   assert.equal(invalid.code, 1);
   assert.match(invalid.stderr, /agent_model_assignment\.profile|provider\/model-id/);
   assert.deepEqual(await snapshotTree(repoPath), before);
+});
+
+test('without approved config planning returns a deterministic blocked draft with detected proposals', async (t) => {
+  const repoPath = await mkdtemp(join(tmpdir(), 'plan-install-blocked-config-'));
+  t.after(() => rm(repoPath, { force: true, recursive: true }));
+  await writeRepoFiles(repoPath, {
+    'package.json': JSON.stringify({ name: 'detected-only', dependencies: { express: '^1.0.0' } }),
+    'pnpm-lock.yaml': 'lockfileVersion: 9\n',
+  });
+  const before = await snapshotTree(repoPath);
+  const first = await runCli(['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', '--json'], false, false);
+  const second = await runCli(['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', '--json'], false, false);
+  const plan = JSON.parse(first.stdout);
+  assert.equal(second.stdout, first.stdout);
+  assert.deepEqual(await snapshotTree(repoPath), before);
+  assert.equal(plan.plan_status, 'blocked');
+  assert.deepEqual(plan.actions, []);
+  assert.equal(plan.detected.status, 'detected_not_approved');
+  assert.equal(plan.detected.project_name, 'detected-only');
+  assert.equal(plan.pending_decisions.includes('approved'), true);
+  assert.equal(plan.pending_decisions.includes('model_policy'), true);
 });
 
 test('fails clearly for unsupported providers even when the OpenCode LSP flag is passed', async (t) => {

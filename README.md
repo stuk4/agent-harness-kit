@@ -9,21 +9,109 @@ The installable skill package lives under:
 skills/agent-harness-kit/
 ```
 
+The package currently supports OpenCode. Its architecture keeps a boundary for
+future provider adapters, but other providers are not implemented.
+
 ## Install with the verified skills CLI flow
 
 Preferred multi-skill repository install form:
 
 ```bash
-npx skills add https://github.com/<owner>/<repo> --skill agent-harness-kit
+npx skills add https://github.com/stuk4/agent-harness-kit --skill agent-harness-kit
 ```
 
 Verified optional direct-skill path form:
 
 ```bash
-npx skills add https://github.com/<owner>/<repo>/tree/main/skills/agent-harness-kit
+npx skills add https://github.com/stuk4/agent-harness-kit/tree/main/skills/agent-harness-kit
 ```
 
-`<owner>/<repo>` stays unresolved until the public GitHub repository exists.
+The public GitHub repository coordinate is `https://github.com/stuk4/agent-harness-kit`.
+
+## Cómo usar el harness después de instalarlo
+
+```text
+┌──────────────────────────────────────────────┐
+│        HARNESS INSTALADO CORRECTAMENTE       │
+└──────────────────────┬───────────────────────┘
+                       │
+                       ▼
+┌──────────────────────────────────────────────┐
+│ 1. REINICIA OPENCODE                         │
+│                                              │
+│ Los agentes nuevos se cargan al iniciar una  │
+│ sesión nueva. No continúes en esta sesión.   │
+└──────────────────────┬───────────────────────┘
+                       │
+                       ▼
+┌──────────────────────────────────────────────┐
+│ 2. ¿QUÉ QUIERES HACER?                       │
+└───────────────┬──────────────────┬───────────┘
+                │                  │
+       Nueva funcionalidad    Feature existente
+                │                  │
+                ▼                  ▼
+┌───────────────────────┐  ┌───────────────────────┐
+│ INVOCA SPEC-BUILDER   │  │ INVOCA LEADER         │
+│                       │  │                       │
+│ “Quiero agregar       │  │ “Trabaja en la        │
+│ autenticación”        │  │ feature 12”            │
+└───────────┬───────────┘  └───────────┬───────────┘
+            │                          │
+            │ crea feature pending     │ selecciona feature
+            └────────────┬─────────────┘
+                         ▼
+┌──────────────────────────────────────────────┐
+│ 3. EL LEADER ORQUESTA EL TRABAJO             │
+└──────────────────────┬───────────────────────┘
+                       │
+                       ▼
+┌──────────────────────┐
+│ EXPLORER             │
+│ Recopila evidencia   │
+└──────────┬───────────┘
+           │
+           ▼
+┌──────────────────────┐
+│ IMPLEMENTER          │
+│ Implementa y prueba  │
+└──────────┬───────────┘
+           │
+           ▼
+┌──────────────────────┐
+│ REPOSITORY-STEWARD   │
+│ Actualiza docs si    │
+│ corresponde          │
+└──────────┬───────────┘
+           │
+           ▼
+┌──────────────────────┐
+│ REVIEWER             │
+│ Revisa y decide      │
+└──────────┬───────────┘
+           │
+      ┌────┴────────┐
+      │             │
+      ▼             ▼
+┌───────────┐  ┌──────────────────┐
+│ APPROVED  │  │ CHANGES_REQUESTED│
+└─────┬─────┘  └────────┬─────────┘
+      │                 │ vuelve al implementer
+      ▼                 └───────────────┐
+┌───────────────────────────────────────┴──────┐
+│ 4. EL LEADER PIDE TU APROBACIÓN PARA CERRAR │
+└──────────────────────┬───────────────────────┘
+                       │ usuario aprueba
+                       ▼
+┌──────────────────────────────────────────────┐
+│ FEATURE CERRADA                              │
+│                                              │
+│ • Estado → done                              │
+│ • Historial actualizado                      │
+│ • Informes archivados                        │
+│ • Sesión restablecida                        │
+└──────────────────────────────────────────────┘
+```
 
 ## Local development and validation
 

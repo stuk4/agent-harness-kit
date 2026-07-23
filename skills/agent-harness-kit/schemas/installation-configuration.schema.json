@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/schemas/installation-configuration.schema.json",
+  "title": "Approved harness installation configuration",
+  "type": "object",
+  "required": ["schema_version", "approved", "project_name", "repo_type", "ai_provider", "package_manager", "commands", "model_policy"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "approved": { "const": true },
+    "project_name": { "type": "string", "minLength": 1, "pattern": ".*\\S.*" },
+    "repo_type": { "enum": ["backend", "frontend", "fullstack", "generic"] },
+    "ai_provider": { "const": "opencode" },
+    "package_manager": { "enum": ["pnpm", "npm", "yarn", "bun", "none"] },
+    "commands": {
+      "type": "object",
+      "required": ["lint", "build", "test", "type_check", "start"],
+      "properties": {
+        "lint": { "$ref": "#/$defs/command" },
+        "build": { "$ref": "#/$defs/command" },
+        "test": { "$ref": "#/$defs/command" },
+        "type_check": { "$ref": "#/$defs/command" },
+        "start": { "$ref": "#/$defs/command" }
+      },
+      "additionalProperties": false
+    },
+    "model_policy": {
+      "oneOf": [
+        { "$ref": "#/$defs/providerDefaultPolicy" },
+        { "$ref": "#/$defs/perAgentPolicy" }
+      ]
+    }
+  },
+  "$defs": {
+    "command": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["state", "command"],
+          "properties": {
+            "state": { "const": "configured" },
+            "command": { "type": "string", "minLength": 1, "pattern": ".*\\S.*" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["state"],
+          "properties": { "state": { "const": "not_configured" } },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "providerDefaultPolicy": {
+      "type": "object",
+      "required": ["mode", "approved", "provider"],
+      "properties": {
+        "mode": { "const": "provider_default" },
+        "approved": { "const": true },
+        "provider": { "const": "opencode" }
+      },
+      "additionalProperties": false
+    },
+    "perAgentPolicy": {
+      "type": "object",
+      "required": ["mode", "approved", "provider", "profile", "source", "agents"],
+      "properties": {
+        "mode": { "const": "per_agent" },
+        "approved": { "const": true },
+        "provider": { "const": "opencode" },
+        "profile": { "enum": ["economy", "balanced", "smart", "max_performance"] },
+        "source": { "enum": ["opencode_models", "manual_user"] },
+        "agents": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^[^\\s/]+/[^\\s]+$" }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
