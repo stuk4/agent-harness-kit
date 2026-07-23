@@ -46,6 +46,22 @@ owned system-temporary workspace, and persists only the coherent manifest and
 incomplete optional actions; it cannot bypass a required conflict, unresolved
 decision, unsafe write, or invalid validation result.
 
+### Post-install conversational guide
+
+`SKILL.md` owns the mandatory literal quick-guide response template. The
+external maintenance actor must show it after an initial
+`install-harness --mode apply` result with `status: complete`, or with
+`status: partial` only when `authorized_partial: true`. An authorized partial
+must first identify the optional work that remains incomplete.
+
+The guide is not success guidance for dry-run, blocked planning or apply,
+`status: failed`, unauthorized partial, update, repair, or validation-only
+operations. Those results receive diagnostics and safe next steps instead.
+When `reload_required: true`, the instruction to quit and restart OpenCode or
+begin a fresh session must appear before the exact guide. After the guide, the
+external actor explicitly hands off and stops without invoking, impersonating,
+or substituting for an installed named agent.
+
 ### Discover OpenCode models
 
 ```bash

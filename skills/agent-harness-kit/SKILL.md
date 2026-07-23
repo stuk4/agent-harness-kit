@@ -110,6 +110,47 @@ restart OpenCode or begin a fresh session. The external session must not
 continue into feature work, and a generic assistant must not substitute for
 named agents that are unavailable before restart.
 
+## Mandatory post-install response
+
+Evaluate the final result of the initial `install-harness --mode apply`
+invocation. Reproduce the literal quick guide below when `status` is `complete`,
+or when `status` is `partial` and `authorized_partial` is `true`. For an
+authorized partial, first state that optional work remains incomplete.
+
+Do not show the guide as success guidance after `--mode dry-run`, blocked
+planning or apply, `status: failed`, an unauthorized partial, update, repair,
+or validation-only operations. Show diagnostics and safe next steps instead,
+without implying that the harness is ready for project work.
+
+When `reload_required` is `true`, first tell the user to quit and restart
+OpenCode or begin a fresh session. After that instruction, reproduce this block
+exactly:
+
+### Guía rápida
+
+```text
+┌──────────────────────────────────────────────┐
+│ QUIERO DEFINIR UNA FEATURE NUEVA             │
+│ → Usa spec-builder                           │
+├──────────────────────────────────────────────┤
+│ QUIERO TRABAJAR EN UNA FEATURE EXISTENTE     │
+│ → Usa leader                                 │
+├──────────────────────────────────────────────┤
+│ QUIERO INSTALAR, REPARAR O ACTUALIZAR        │
+│ EL HARNESS                                   │
+│ → Usa un agente externo + agent-harness-kit  │
+├──────────────────────────────────────────────┤
+│ NO USES UN AGENTE GENÉRICO PARA MODIFICAR    │
+│ feature_list.json, progress/* O LOS REPORTES │
+└──────────────────────────────────────────────┘
+```
+
+Then explicitly hand off and stop. Do not invoke, impersonate, or substitute
+for `spec-builder`, `leader`, or any other installed named agent in the
+external maintenance session. A concise installation-result sentence may
+precede the reload instruction and guide, but the guide itself must not be
+altered, paraphrased, localized, reordered, or shortened.
+
 ## Install this skill
 
 - Preferred shared-repo install path: `npx skills add https://github.com/stuk4/agent-harness-kit --skill agent-harness-kit`

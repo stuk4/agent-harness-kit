@@ -17,4 +17,4 @@ Workload Forecast:
 
 Notes:
 
-- Last closed feature: 22 / harden_harness_installation_lifecycle
+- Last closed feature: 23 / document_post_install_usage_diagrams

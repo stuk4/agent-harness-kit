@@ -108,7 +108,7 @@
         "No target-repository README, generated harness file, install report, CLI/JSON result, manifest, ownership, checksum, or schema contract is added or changed by this feature",
         "Verification compares both approved diagram blocks literally and confirms SKILL frontmatter, package validation, Markdown integrity, success/failure trigger wording, and absence of local paths or secrets"
       ],
-      "status": "pending",
+      "status": "done",
       "spec": "docs/specs/23_document_post_install_usage_diagrams.md"
     }
   ]

@@ -2,6 +2,17 @@
 
 Append new public-safe closeout summaries below this line.
 
+## 2026-07-23 - Feature 23 closed
+
+- Feature: `23 / document_post_install_usage_diagrams`
+- Outcome: added the approved literal post-install lifecycle diagram to the
+  root README, the mandatory eligible-initial-apply quick guide to the skill,
+  matching package guidance, and literal-comparison coverage.
+- Validation: focused diagram tests, both package validators, registry refresh,
+  syntax checks, JSON status checks, and whitespace checks passed.
+- Review: `APPROVED`
+- Steward: skipped (no durable documentation impact)
+
 ## 2026-07-22 - Feature 22 closed
 
 - Feature: `22 / harden_harness_installation_lifecycle`
