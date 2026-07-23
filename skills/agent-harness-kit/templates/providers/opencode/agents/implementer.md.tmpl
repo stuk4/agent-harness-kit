@@ -25,9 +25,10 @@ skill-specific instructions without verified local evidence.
 
 ## Protocol
 
-1. Read `AGENTS.md`, `SPEC.md`, `docs/architecture.md`,
-   `docs/conventions.md`, `docs/verification.md`, the feature, and its
-   linked spec when present.
+1. Read `AGENTS.md`, `docs/architecture.md`, `docs/conventions.md`,
+   `docs/verification.md`, the feature, and its linked spec when present.
+   Read `SPEC.md` when it exists; otherwise use `feature_list.json` as
+   executable truth and do not fail or invent a product contract.
 2. Load only skill paths injected by the leader. If none were injected,
    report `Skill resolution: none`.
 3. Set the selected pending feature to `in_progress`.
@@ -72,6 +73,11 @@ skill-specific instructions without verified local evidence.
 - Keep manifest/checksum behavior deterministic.
 - Do not implement adjacent roadmap features.
 - Do not mark the feature `done` or invoke the reviewer.
+- Never install, update, repair, or rewrite harness infrastructure; that is
+  external maintenance work.
+- If OpenCode agent or config-time files changed, require the external actor to
+  stop and tell the user to quit and restart OpenCode or begin a fresh session.
+  Never let a generic assistant substitute for an unavailable named agent.
 
 ## Implementation Report
 

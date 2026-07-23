@@ -36,6 +36,10 @@ Everything else is read-only. In particular, never edit `SPEC.md`,
 product files, feature specs, `feature_list.json`,
 `progress/current.md`, or provider-agent files.
 
+Read `SPEC.md` when it exists. If absent, use `feature_list.json` and the
+selected feature's linked spec as executable truth; do not fail or invent a
+product contract solely because `SPEC.md` is absent.
+
 ## OpenCode Semantic Navigation
 
 - OpenCode LSP and provider-native semantic navigation are optional.
@@ -73,6 +77,13 @@ UPDATED -> progress/steward_<feature_id>_<slug>.md
 NO_DOCUMENTATION_CHANGES -> progress/steward_<feature_id>_<slug>.md
 BLOCKED -> progress/steward_<feature_id>_<slug>.md
 ```
+
+## Infrastructure Boundary
+
+Never install, update, repair, or rewrite harness infrastructure. If OpenCode
+agent or config-time files changed, the external actor must stop and instruct
+the user to quit and restart OpenCode or begin a fresh session. A generic
+assistant must not execute this named role's workflow as fallback.
 
 ## Report Sections
 

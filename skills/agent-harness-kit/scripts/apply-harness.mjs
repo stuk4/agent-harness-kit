@@ -11,12 +11,19 @@ import {
   summarizeAgentModelAssignment,
 } from './lib/agent-model-assignment.mjs';
 import { isChecksum, sha256 } from './lib/checksum.mjs';
+import { normalizeInstallationConfiguration } from './lib/installation-configuration.mjs';
+import {
+  expectedOwnership,
+  MANAGED_STATIC,
+  MANIFEST_VERSION,
+  OWNERSHIP_CLASSES,
+  SEEDED_MUTABLE,
+} from './lib/manifest-ownership.mjs';
 
 const USAGE = 'Usage: node scripts/apply-harness.mjs --repo <path> --plan <path> --rendered <path> --mode dry-run|apply [--json]';
 const GENERATED_BY = 'skill-create-harness';
 const HARNESS_VERSION = '0.1.0';
 const MANIFEST_PATH = '.agent-harness/manifest.json';
-const MANIFEST_VERSION = 1;
 const WRITE_ACTION_TYPES = new Set(['create', 'update']);
 const SKIP_ACTION_TYPES = new Set(['conflict', 'generator', 'skip']);
 
@@ -114,14 +121,17 @@ function normalizeChecksum(value, label) {
   return value;
 }
 
-function normalizeManifestFileEntry(path, entry) {
+function normalizeManifestFileEntry(path, entry, manifestVersion) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
     throw new Error(`Manifest entry for ${path} must be a JSON object.`);
   }
 
   if (entry.checksum === undefined) throw new Error(`Manifest entry for ${path} must include checksum.`);
   const checksum = normalizeChecksum(entry.checksum, `Manifest checksum for ${path}`);
-  const normalized = { checksum };
+  const ownership = manifestVersion === 1 ? expectedOwnership(path) : entry.ownership;
+  if (!OWNERSHIP_CLASSES.includes(ownership)) throw new Error(`Manifest entry for ${path} must include a valid ownership class.`);
+  if (ownership !== expectedOwnership(path)) throw new Error(`Manifest ownership for ${path} must be ${expectedOwnership(path)}.`);
+  const normalized = { checksum, ownership };
 
   if (entry.template !== undefined) normalized.template = normalizeTemplatePath(entry.template, `Manifest template for ${path}`);
   if (entry.generator !== undefined) normalized.generator = normalizeNonEmptyString(entry.generator, `Manifest generator for ${path}`);
@@ -132,7 +142,7 @@ function normalizeManifestFileEntry(path, entry) {
   return normalized;
 }
 
-function normalizeManifestFiles(files) {
+function normalizeManifestFiles(files, manifestVersion) {
   if (!files || typeof files !== 'object' || Array.isArray(files)) throw new Error('Manifest files must be a JSON object.');
 
   const normalizedFiles = {};
@@ -143,7 +153,7 @@ function normalizeManifestFiles(files) {
     if (path === MANIFEST_PATH) throw new Error('Manifest files must not include .agent-harness/manifest.json.');
     if (seenPaths.has(path)) throw new Error(`Duplicate manifest file path after normalization: ${path}`);
     seenPaths.add(path);
-    normalizedFiles[path] = normalizeManifestFileEntry(path, entry);
+    normalizedFiles[path] = normalizeManifestFileEntry(path, entry, manifestVersion);
   }
 
   return sortObjectByKeys(normalizedFiles);
@@ -154,11 +164,12 @@ function normalizeExistingManifest(manifest) {
     throw new Error('Existing manifest must be a JSON object.');
   }
 
-  if (!Number.isInteger(manifest.manifest_version) || manifest.manifest_version < 1) {
-    throw new Error('Existing manifest must include an integer manifest_version >= 1.');
+  if (manifest.manifest_version !== 1 && manifest.manifest_version !== 2) {
+    throw new Error('Existing manifest manifest_version must equal 1 or 2.');
   }
 
   return {
+    ...(manifest.configuration === undefined ? {} : { configuration: manifest.configuration }),
     ...(manifest.agent_model_assignment == null
       ? {}
       : {
@@ -173,7 +184,7 @@ function normalizeExistingManifest(manifest) {
     variant: normalizeNonEmptyString(manifest.variant, 'Existing manifest variant'),
     use_feature_list: normalizeBoolean(manifest.use_feature_list, 'Existing manifest use_feature_list'),
     generated_by: normalizeNonEmptyString(manifest.generated_by, 'Existing manifest generated_by'),
-    files: normalizeManifestFiles(manifest.files),
+    files: normalizeManifestFiles(manifest.files, manifest.manifest_version),
     installed_skills: normalizeInstalledSkills(manifest.installed_skills, 'Existing manifest installed_skills'),
   };
 }
@@ -183,7 +194,7 @@ function hasManifestCandidateActions(actions) {
 }
 
 function hasManifestMetadataCandidate(plan) {
-  return plan.installed_skills !== undefined || plan.agent_model_assignment !== undefined;
+  return plan.installed_skills !== undefined || plan.agent_model_assignment !== undefined || plan.configuration !== undefined;
 }
 
 function resolveManifestMetadata(plan, existingManifest) {
@@ -194,7 +205,20 @@ function resolveManifestMetadata(plan, existingManifest) {
     ? normalizeInstalledSkills(plan.installed_skills, 'Plan installed_skills')
     : (existingManifest?.installed_skills ?? []);
 
+  const configuration = plan.configuration ?? existingManifest?.configuration ?? null;
+  if (!configuration) throw new Error('Manifest version 2 requires an explicitly approved normalized configuration.');
+  const generatedAgents = [...new Set([
+    ...(plan.generated_agents ?? []),
+    ...Object.keys(existingManifest?.files ?? {})
+      .map((path) => path.match(/^\.opencode\/agents\/([a-z0-9-]+)\.md$/u)?.[1] ?? null)
+      .filter(Boolean),
+  ])].sort((left, right) => left.localeCompare(right));
+  const normalizedConfiguration = normalizeInstallationConfiguration(configuration, { generatedAgents });
+  if (!normalizedConfiguration.ready) {
+    throw new Error(`Manifest version 2 configuration has pending decisions: ${normalizedConfiguration.pending_decisions.join(', ')}`);
+  }
   return {
+    configuration: normalizedConfiguration.configuration,
     agent_model_assignment: plan.agent_model_assignment ?? existingManifest?.agent_model_assignment ?? null,
     manifest_version: MANIFEST_VERSION,
     harness_version: HARNESS_VERSION,
@@ -215,20 +239,31 @@ function normalizePlanAction(action) {
   if (!WRITE_ACTION_TYPES.has(type) && !SKIP_ACTION_TYPES.has(type) && !action.generator) {
     throw new Error(`Unsupported action type for ${path}: ${type}`);
   }
+  const ownership = action.ownership ?? expectedOwnership(path);
+  if (!OWNERSHIP_CLASSES.includes(ownership)) throw new Error(`Invalid ownership for ${path}: ${ownership}`);
+  if (ownership !== expectedOwnership(path)) throw new Error(`Ownership for ${path} must be ${expectedOwnership(path)}.`);
   return {
     ...action,
     current_checksum: normalizeChecksum(action.current_checksum, `current_checksum for ${path}`),
     ...(action.template !== undefined ? { template: normalizeTemplatePath(action.template, `template for ${path}`) } : {}),
     manifest_checksum: normalizeChecksum(action.manifest_checksum, `manifest_checksum for ${path}`),
     path,
+    ownership,
     type,
   };
 }
 
 function validatePlan(plan) {
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('Plan must be a JSON object.');
+  if (plan.plan_status === 'blocked') throw new Error('Blocked plans cannot be applied. Resolve every pending decision first.');
+  if (plan.plan_status !== undefined && plan.plan_status !== 'ready') throw new Error(`Unsupported plan_status: ${plan.plan_status}`);
   if (typeof plan.mode !== 'string' || plan.mode.trim() === '') throw new Error('Plan must include a string mode.');
   if (!Array.isArray(plan.actions)) throw new Error('Plan must include an actions array.');
+  if (plan.configuration !== undefined) {
+    const normalized = normalizeInstallationConfiguration(plan.configuration, { generatedAgents: plan.generated_agents ?? [] });
+    if (!normalized.ready) throw new Error(`Plan configuration has pending decisions: ${normalized.pending_decisions.join(', ')}`);
+    plan.configuration = normalized.configuration;
+  }
 }
 
 async function loadPlan(planPath) {
@@ -253,7 +288,12 @@ async function loadPlan(planPath) {
   return {
     ...parsed,
     ...(parsed.agent_model_assignment !== undefined
-      ? { agent_model_assignment: normalizeAgentModelAssignment(parsed.agent_model_assignment, { provider: parsed.provider }) }
+      ? {
+        agent_model_assignment: normalizeAgentModelAssignment(parsed.agent_model_assignment, {
+          agentRoles: parsed.generated_agents,
+          provider: parsed.provider,
+        }),
+      }
       : {}),
     actions,
     warnings: normalizeWarnings(parsed.warnings),
@@ -304,6 +344,7 @@ function createReport({ mode, plan, renderedPath, repoPath }) {
     skipped: [],
     summary: { applied: 0, blocked: 0, skipped: 0, would_apply: 0 },
     warnings: normalizeWarnings(plan.warnings),
+    migration: { from: null, planned: false, persisted: false, to: MANIFEST_VERSION },
     would_apply: [],
   };
 }
@@ -387,11 +428,44 @@ async function collectManifestEntries(report, repoRoot) {
 
     entries[applied.path] = {
       checksum: sha256(await readFile(targetPath)),
+      ownership: applied.ownership,
       template: normalizeTemplatePath(applied.template, `Applied template for ${applied.path}`),
     };
   }
 
   return sortObjectByKeys(entries);
+}
+
+async function preflightLegacyStaticEntries({ manifest, report, repoRoot }) {
+  for (const [path, entry] of Object.entries(manifest.files)) {
+    if (entry.ownership !== MANAGED_STATIC) continue;
+    const targetPath = await resolveSafePath({
+      label: 'legacy managed target path',
+      relativePath: path,
+      rootPath: repoRoot.path,
+      rootRealPath: repoRoot.realPath,
+    });
+    const kind = await getPathKind(targetPath);
+    if (kind !== 'file') {
+      addBlocked(report, {
+        ...(kind === null ? {} : { current_kind: kind }),
+        path,
+        reason: kind === null ? 'managed_static_missing' : 'managed_static_not_regular_file',
+        type: 'migration',
+      });
+      continue;
+    }
+    const currentChecksum = sha256(await readFile(targetPath));
+    if (currentChecksum !== entry.checksum) {
+      addBlocked(report, {
+        current_checksum: currentChecksum,
+        expected_checksum: entry.checksum,
+        path,
+        reason: 'managed_checksum_mismatch',
+        type: 'migration',
+      });
+    }
+  }
 }
 
 function buildManifest({ existingManifest, metadata, appliedEntries }) {
@@ -403,6 +477,7 @@ function buildManifest({ existingManifest, metadata, appliedEntries }) {
   delete files[MANIFEST_PATH];
 
   return {
+    ...(metadata.configuration ? { configuration: metadata.configuration } : {}),
     ...(metadata.agent_model_assignment ? { agent_model_assignment: metadata.agent_model_assignment } : {}),
     manifest_version: metadata.manifest_version,
     harness_version: metadata.harness_version,
@@ -469,6 +544,7 @@ async function writeManifest({ existingManifestState, plan, report, repoRoot }) 
 
   await mkdir(dirname(manifestAbsolutePath), { recursive: true });
   await writeAtomically(manifestAbsolutePath, manifestContents);
+  if (report.migration.planned) report.migration.persisted = true;
   report.manifest = {
     entry_count: Object.keys(manifest.files).length,
     path: MANIFEST_PATH,
@@ -501,6 +577,10 @@ async function evaluateWriteAction({ action, mode, renderedRoot, report, repoRoo
   }
 
   if (action.type === 'update') {
+    if (action.ownership === SEEDED_MUTABLE) {
+      addBlocked(report, { path: action.path, reason: 'seeded_mutable_update_forbidden', type: action.type });
+      return;
+    }
     if (targetKind === null) {
       addBlocked(report, { path: action.path, reason: 'target_missing_at_apply', type: action.type });
       return;
@@ -529,6 +609,8 @@ async function evaluateWriteAction({ action, mode, renderedRoot, report, repoRoo
   const entry = {
     bytes: renderedFile.contents.byteLength,
     path: action.path,
+    ownership: action.ownership,
+    ...(action.repair === true ? { repair: true } : {}),
     ...(typeof action.template === 'string' ? { template: action.template } : {}),
     type: action.type,
   };
@@ -548,30 +630,55 @@ export async function applyHarness({ mode, plan, renderedPath, repoPath }) {
   const renderedRoot = { path: renderedPath, realPath: await realpath(renderedPath) };
   const report = createReport({ mode, plan, renderedPath, repoPath });
   const manifestCandidateActions = hasManifestCandidateActions(plan.actions) || hasManifestMetadataCandidate(plan);
-  const existingManifestState = mode === 'apply' && manifestCandidateActions
+  const existingManifestState = manifestCandidateActions
     ? await loadExistingManifest(repoRoot)
     : null;
+
+  if (existingManifestState?.manifest?.manifest_version === 1) {
+    report.migration = { from: 1, planned: true, persisted: false, to: MANIFEST_VERSION };
+  }
 
   if (mode === 'apply' && manifestCandidateActions) {
     resolveManifestMetadata(plan, existingManifestState?.manifest ?? null);
   }
 
-  for (const action of plan.actions) {
-    if (action.generator || action.type === 'generator') {
-      if (mode !== 'apply' || action.path !== MANIFEST_PATH) {
-        addSkipped(report, { path: action.path, reason: 'generator_not_applied', type: action.type });
+  if (report.migration.planned) {
+    await preflightLegacyStaticEntries({ manifest: existingManifestState.manifest, report, repoRoot });
+  }
+
+  try {
+    for (const action of report.migration.planned && report.blocked.length > 0 ? [] : plan.actions) {
+      if (action.generator || action.type === 'generator') {
+        if (mode !== 'apply' || action.path !== MANIFEST_PATH) {
+          addSkipped(report, { path: action.path, reason: 'generator_not_applied', type: action.type });
+        }
+        continue;
       }
-      continue;
+      if (action.type === 'conflict' || action.type === 'skip') {
+        addSkipped(report, { path: action.path, reason: action.reason ?? `${action.type}_not_applied`, type: action.type });
+        continue;
+      }
+      await evaluateWriteAction({ action, mode, renderedRoot, report, repoRoot });
     }
-    if (action.type === 'conflict' || action.type === 'skip') {
-      addSkipped(report, { path: action.path, reason: action.reason ?? `${action.type}_not_applied`, type: action.type });
-      continue;
+  } catch (error) {
+    if (mode === 'apply' && report.applied.length > 0 && manifestCandidateActions) {
+      try {
+        await writeManifest({ existingManifestState, plan, report, repoRoot });
+      } catch (manifestError) {
+        report.warnings.push(`Could not persist manifest after apply failure: ${manifestError.message}`);
+      }
     }
-    await evaluateWriteAction({ action, mode, renderedRoot, report, repoRoot });
+    error.applyReport = finalizeReport(report);
+    throw error;
   }
 
   if (mode === 'apply') {
-    await writeManifest({ existingManifestState, plan, report, repoRoot });
+    const migrationBlocked = report.migration.planned
+      && (
+        report.blocked.length > 0
+        || plan.actions.some((action) => action.type === 'conflict' || action.reason === 'seeded_mutable_missing_requires_repair')
+      );
+    if (!migrationBlocked) await writeManifest({ existingManifestState, plan, report, repoRoot });
   }
 
   return finalizeReport(report);

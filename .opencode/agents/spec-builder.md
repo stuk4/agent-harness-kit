@@ -1,7 +1,7 @@
 ---
 description: Defines new skill-create-harness features through assumption iteration, decision ownership, automatic spec depth, and explicit creation approval.
 mode: primary
-model: openai/gpt-5.5
+model: openai/gpt-5.6-sol
 reasoningEffort: high
 temperature: 0.3
 tools:
@@ -81,9 +81,9 @@ verification, and out-of-scope work.
 ```markdown
 ## Feature: <title>
 
-| # | Assumption |
-|---|------------|
-| 1 | ... |
+| #   | Assumption |
+| --- | ---------- |
+| 1   | ...        |
 
 Progreso: 0/N aprobadas
 ```

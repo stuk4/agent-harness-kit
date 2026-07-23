@@ -8,16 +8,30 @@ import { inspectRepository } from './inspect-repo.mjs';
 import { normalizeAgentModelAssignment } from './lib/agent-model-assignment.mjs';
 import { CHECKSUM_PATTERN, sha256 } from './lib/checksum.mjs';
 import {
+  modelPolicyToAgentAssignment,
+  normalizeInstallationConfiguration,
+  SUPPORTED_AI_PROVIDER,
+  SUPPORTED_REPO_TYPES,
+} from './lib/installation-configuration.mjs';
+import {
   OPENCODE_JSONC_CONFIG_PATH,
   OPENCODE_LSP_CONFIG_PATH,
   OPENCODE_LSP_CONFIG_TEMPLATE_PATH,
 } from './lib/opencode-config.mjs';
+import {
+  expectedOwnership,
+  migrateManifestFileEntries,
+  OWNERSHIP_CLASSES,
+  SEEDED_MUTABLE,
+} from './lib/manifest-ownership.mjs';
 
-const USAGE = 'Usage: node scripts/plan-install.mjs --repo <path> --provider opencode --variant auto [--enable-opencode-lsp] [--agent-model-assignment <path>] [--model-discovery <path>] [--json] [--out <path>]';
-const SUPPORTED_PROVIDER = 'opencode';
+const USAGE = 'Usage: node scripts/plan-install.mjs --repo <path> [--config <approved-config.json>] [--provider opencode] [--variant auto] [--enable-opencode-lsp] [--agent-model-assignment <path>] [--model-discovery <path>] [--json] [--out <path>]';
+const SUPPORTED_PROVIDER = SUPPORTED_AI_PROVIDER;
 const SUPPORTED_VARIANT = 'auto';
 const GENERATED_SOURCES = new Set(['generated:manifest', 'generated:install-report']);
 const BASE_OUTPUTS = [
+  { path: '.agents/scripts/refresh-skill-registry.mjs', source: 'templates/base/.agents/scripts/refresh-skill-registry.mjs.tmpl' },
+  { path: '.agents/skill-registry.md', source: 'templates/base/.agents/skill-registry.md.tmpl' },
   { path: '.agent-harness/install-report.md', source: 'generated:install-report' },
   { path: '.agent-harness/manifest.json', source: 'generated:manifest' },
   { path: 'AGENTS.md', source: 'templates/base/AGENTS.md.tmpl' },
@@ -63,7 +77,7 @@ async function readCurrentChecksum(targetPath) {
 async function readManifest(repoPath) {
   const manifestPath = join(repoPath, '.agent-harness/manifest.json');
   const kind = await getPathKind(manifestPath);
-  if (kind === null) return { exists: false, files: {} };
+  if (kind === null) return { exists: false, files: {}, manifest_version: null };
   if (kind !== 'file') {
     throw new Error(`Manifest path is not a file: ${manifestPath}`);
   }
@@ -78,11 +92,18 @@ async function readManifest(repoPath) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error(`Manifest must be a JSON object: ${manifestPath}`);
   }
-  if (parsed.files === undefined) return { exists: true, files: {} };
+  if (parsed.manifest_version !== 1 && parsed.manifest_version !== 2) {
+    throw new Error(`Unsupported manifest_version in ${manifestPath}; expected 1 or 2.`);
+  }
+  if (parsed.files === undefined) return { exists: true, files: {}, manifest_version: parsed.manifest_version };
   if (!parsed.files || typeof parsed.files !== 'object' || Array.isArray(parsed.files)) {
     throw new Error(`Manifest files must be a JSON object: ${manifestPath}`);
   }
-  return { exists: true, files: parsed.files };
+  return {
+    exists: true,
+    files: migrateManifestFileEntries(parsed.files, parsed.manifest_version),
+    manifest_version: parsed.manifest_version,
+  };
 }
 
 async function resolveSourceAvailability(source) {
@@ -126,6 +147,9 @@ function validateManifestEntry(path, entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry) || typeof entry.checksum !== 'string' || !CHECKSUM_PATTERN.test(entry.checksum)) {
     throw new Error(`Invalid manifest checksum entry for ${path}`);
   }
+  if (!OWNERSHIP_CLASSES.includes(entry.ownership)) throw new Error(`Invalid manifest ownership entry for ${path}`);
+  const expected = expectedOwnership(path);
+  if (entry.ownership !== expected) throw new Error(`Manifest ownership for ${path} must be ${expected}.`);
   return entry.checksum;
 }
 
@@ -136,10 +160,15 @@ async function planAction({ manifestFiles, repoPath, warnings }, output) {
   const sourceState = await resolveSourceAvailability(output.source);
   const manifestEntry = manifestFiles[path];
   const manifestChecksum = manifestEntry ? validateManifestEntry(path, manifestEntry) : null;
-  const action = { path };
+  const ownership = manifestEntry?.ownership ?? expectedOwnership(path);
+  const action = { ownership, path };
 
   if (sourceState.template) action.template = sourceState.template;
   if (sourceState.generator) action.generator = sourceState.generator;
+
+  if (path === '.agent-harness/manifest.json' && sourceState.generator === 'manifest' && kind === 'file') {
+    return { ...action, managed: true, reason: 'installer_metadata', type: 'update' };
+  }
 
   if (path === OPENCODE_LSP_CONFIG_PATH) {
     const opencodeJsoncPath = join(repoPath, OPENCODE_JSONC_CONFIG_PATH);
@@ -164,6 +193,17 @@ async function planAction({ manifestFiles, repoPath, warnings }, output) {
         managed: false,
         reason: 'exists_unmanaged',
         type: 'conflict',
+      };
+    }
+
+    if (ownership === SEEDED_MUTABLE) {
+      return {
+        ...action,
+        current_checksum: kind === 'file' ? await readCurrentChecksum(absolutePath) : undefined,
+        managed: true,
+        manifest_checksum: manifestChecksum,
+        reason: kind === 'file' ? 'seeded_mutable_preserved' : 'seeded_mutable_not_regular_file',
+        type: kind === 'file' ? 'skip' : 'conflict',
       };
     }
 
@@ -210,6 +250,17 @@ async function planAction({ manifestFiles, repoPath, warnings }, output) {
     };
   }
 
+
+  if (manifestEntry && ownership === SEEDED_MUTABLE) {
+    return {
+      ...action,
+      managed: true,
+      manifest_checksum: manifestChecksum,
+      reason: 'seeded_mutable_missing_requires_repair',
+      type: 'skip',
+    };
+  }
+
   if (!sourceState.available) {
     warnings.add(`No source template or generator is available for ${path}; the action was skipped.`);
     return {
@@ -237,6 +288,30 @@ function summarizeActions(actions) {
     }),
     { create: 0, update: 0, skip: 0, conflict: 0 },
   );
+}
+
+function generatedAgentInventory(outputs) {
+  return outputs
+    .map((output) => output.path.match(/^\.opencode\/agents\/([a-z0-9-]+)\.md$/u)?.[1] ?? null)
+    .filter(Boolean)
+    .sort((left, right) => left.localeCompare(right));
+}
+
+function detectedConfigurationProposals(inspection) {
+  return {
+    ai_provider: inspection.ai_provider,
+    commands: {
+      build: inspection.build_command,
+      lint: inspection.lint_command,
+      start: inspection.start_command ?? null,
+      test: inspection.test_command,
+      type_check: inspection.type_check_command ?? null,
+    },
+    package_manager: inspection.package_manager,
+    project_name: inspection.project_name,
+    repo_type: inspection.repo_type,
+    status: 'detected_not_approved',
+  };
 }
 
 async function loadJsonFile(path, label) {
@@ -275,52 +350,95 @@ function resolveModelAssignmentStatus({ agentModelAssignment, modelDiscovery }) 
   return 'not_requested';
 }
 
-export async function createInstallPlan({ agentModelAssignment = null, enableOpencodeLsp = false, modelDiscovery = null, provider, repoPath, variant }) {
+export async function createInstallPlan({ configuration: rawConfiguration = null, enableOpencodeLsp = false, modelDiscovery = null, provider = SUPPORTED_PROVIDER, repoPath, variant = SUPPORTED_VARIANT }) {
   if (provider !== SUPPORTED_PROVIDER) {
     throw new Error(`Unsupported provider: ${provider}. Supported providers: ${SUPPORTED_PROVIDER}`);
   }
-  if (variant !== SUPPORTED_VARIANT) {
-    throw new Error(`Unsupported variant: ${variant}. Supported variants: ${SUPPORTED_VARIANT}`);
+  if (variant !== SUPPORTED_VARIANT && !SUPPORTED_REPO_TYPES.includes(variant)) {
+    throw new Error(`Unsupported variant: ${variant}. Supported variants: ${[SUPPORTED_VARIANT, ...SUPPORTED_REPO_TYPES].join(', ')}`);
   }
 
   const inspection = await inspectRepository(repoPath);
-  const manifest = await readManifest(repoPath);
   const warnings = new Set(inspection.warnings.filter((warning) => !warning.includes('compatible AI/code provider')));
-  const unknowns = new Set(inspection.unknowns.filter((unknown) => !unknown.includes('compatible AI/code provider')));
   const providerOutputs = await listProviderOutputs(provider, { enableOpencodeLsp });
   for (const warning of providerOutputs.warnings) warnings.add(warning);
+  const generatedAgents = generatedAgentInventory(providerOutputs.outputs);
+  const configurationCandidate = rawConfiguration?.model_policy?.source === 'opencode_models' && modelDiscovery?.status === 'available'
+    ? {
+      ...rawConfiguration,
+      model_policy: { ...rawConfiguration.model_policy, available_models: modelDiscovery.models },
+    }
+    : (rawConfiguration ?? {});
+  const normalized = normalizeInstallationConfiguration(configurationCandidate, { generatedAgents });
+  const detected = detectedConfigurationProposals(inspection);
+
+  if (!normalized.ready) {
+    return {
+      actions: [],
+      detected,
+      generated_agents: generatedAgents,
+      mode: 'install',
+      pending_decisions: normalized.pending_decisions,
+      plan_status: 'blocked',
+      provider,
+      summary: summarizeActions([]),
+      unknowns: [],
+      variant,
+      warnings: sortStrings(warnings),
+    };
+  }
+
+  const configuration = normalized.configuration;
+  if (configuration.ai_provider !== provider) throw new Error(`Approved ai_provider must match the plan provider (${provider}).`);
+  const manifest = await readManifest(repoPath);
 
   const actions = [];
   for (const output of [...BASE_OUTPUTS, ...providerOutputs.outputs]) {
-    actions.push(await planAction({ manifestFiles: manifest.files, repoPath, warnings }, output));
+    actions.push({
+      ...await planAction({ manifestFiles: manifest.files, repoPath, warnings }, output),
+      required: true,
+    });
   }
   actions.sort((left, right) => left.path.localeCompare(right.path));
+  const agentModelAssignment = modelPolicyToAgentAssignment(configuration.model_policy);
 
   return {
+    plan_status: 'ready',
+    pending_decisions: [],
     mode: 'install',
     ...(agentModelAssignment ? { agent_model_assignment: agentModelAssignment } : {}),
-    model_assignment_status: resolveModelAssignmentStatus({ agentModelAssignment, modelDiscovery }),
+    configuration,
+    detected,
+    generated_agents: generatedAgents,
+    model_policy: configuration.model_policy,
+    model_assignment_status: configuration.model_policy.mode === 'provider_default'
+      ? 'provider_default_approved'
+      : 'approved',
     provider,
-    variant,
-    repo_type: inspection.repo_type,
-    project_name: inspection.project_name,
-    package_manager: inspection.package_manager,
+    variant: configuration.repo_type,
+    repo_type: configuration.repo_type,
+    project_name: configuration.project_name,
+    package_manager: configuration.package_manager,
+    commands: configuration.commands,
     use_feature_list: true,
     actions,
     summary: summarizeActions(actions),
-    unknowns: sortStrings(unknowns),
+    unknowns: [],
     warnings: sortStrings(warnings),
   };
 }
 
 function formatPlanReport(plan) {
   const lines = [
-    `Install plan for ${plan.project_name}`,
+    `Plan status: ${plan.plan_status}`,
+    `Install plan for ${plan.project_name ?? plan.detected?.project_name ?? 'unapproved project'}`,
     `Provider: ${plan.provider}`,
     `Variant: ${plan.variant}`,
-    `Repo type: ${plan.repo_type}`,
+    `Repo type: ${plan.repo_type ?? 'unapproved'}`,
     `Model assignment: ${plan.model_assignment_status === 'approved'
       ? `approved for ${Object.keys(plan.agent_model_assignment?.agents ?? {}).sort((left, right) => left.localeCompare(right)).join(', ') || 'no agents'}`
+      : plan.model_assignment_status === 'provider_default_approved'
+        ? 'provider default explicitly approved for every generated agent'
       : plan.model_assignment_status === 'supplied_manually'
         ? 'supplied manually'
         : plan.model_assignment_status === 'unavailable_and_skipped'
@@ -328,6 +446,10 @@ function formatPlanReport(plan) {
           : 'not requested'}`,
     `Summary: create=${plan.summary.create}, update=${plan.summary.update}, skip=${plan.summary.skip}, conflict=${plan.summary.conflict}`,
   ];
+  if (plan.pending_decisions.length > 0) {
+    lines.push('Pending decisions:');
+    for (const decision of plan.pending_decisions) lines.push(`  - ${decision}`);
+  }
   const conflicts = plan.actions.filter((action) => action.type === 'conflict');
   if (conflicts.length > 0) {
     lines.push('Conflicts:');
@@ -345,7 +467,7 @@ function formatPlanReport(plan) {
 }
 
 function parseCliArgs(argv) {
-  const args = { agentModelAssignment: null, enableOpencodeLsp: false, json: false, modelDiscovery: null, out: null, provider: null, repo: null, variant: null };
+  const args = { agentModelAssignment: null, config: null, enableOpencodeLsp: false, json: false, modelDiscovery: null, out: null, provider: null, repo: null, variant: null };
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
     if (value === '--enable-opencode-lsp') {
@@ -356,7 +478,7 @@ function parseCliArgs(argv) {
       args.json = true;
       continue;
     }
-    if (['--agent-model-assignment', '--model-discovery', '--out', '--provider', '--repo', '--variant'].includes(value)) {
+    if (['--agent-model-assignment', '--config', '--model-discovery', '--out', '--provider', '--repo', '--variant'].includes(value)) {
       const nextValue = argv[index + 1] ?? null;
       if (!nextValue || nextValue.startsWith('--')) {
         throw new Error(`Missing required ${value} <value> argument.`);
@@ -369,8 +491,6 @@ function parseCliArgs(argv) {
     throw new Error(`Unknown argument: ${value}`);
   }
   if (!args.repo) throw new Error('Missing required --repo <path> argument.');
-  if (!args.provider) throw new Error('Missing required --provider <provider> argument.');
-  if (!args.variant) throw new Error('Missing required --variant <variant> argument.');
   return args;
 }
 
@@ -423,14 +543,23 @@ export async function main(argv = process.argv.slice(2)) {
 
   let plan;
   try {
-    const modelDiscovery = await loadModelDiscovery(args.modelDiscovery, args.provider);
+    const rawConfiguration = args.config ? await loadJsonFile(resolve(args.config), 'Installation configuration file') : null;
+    const provider = rawConfiguration?.ai_provider ?? args.provider ?? SUPPORTED_PROVIDER;
+    if (args.provider && rawConfiguration?.ai_provider && args.provider !== rawConfiguration.ai_provider) {
+      throw new Error(`--provider ${args.provider} conflicts with approved ai_provider ${rawConfiguration.ai_provider}.`);
+    }
+    const modelDiscovery = await loadModelDiscovery(args.modelDiscovery, provider);
+    const legacyAssignment = await loadAgentModelAssignment(args.agentModelAssignment, provider, modelDiscovery);
+    if (legacyAssignment && rawConfiguration?.model_policy) {
+      throw new Error('--agent-model-assignment cannot be combined with config.model_policy.');
+    }
     plan = await createInstallPlan({
-      agentModelAssignment: await loadAgentModelAssignment(args.agentModelAssignment, args.provider, modelDiscovery),
+      configuration: rawConfiguration,
       enableOpencodeLsp: args.enableOpencodeLsp,
       modelDiscovery,
-      provider: args.provider,
+      provider,
       repoPath,
-      variant: args.variant,
+      variant: args.variant ?? SUPPORTED_VARIANT,
     });
     if (args.out) {
       await writePlanFile(args.out, plan, repoPath, new Set(plan.actions.map((action) => action.path)));

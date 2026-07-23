@@ -14,8 +14,10 @@ import {
   parseOpenCodeConfig,
   validateMinimalOpenCodeLspConfig,
 } from '../lib/opencode-config.mjs';
+import { writeApprovedConfiguration } from './helpers/approved-configuration.mjs';
 
 const execFileAsync = promisify(execFile);
+const packageRootPath = fileURLToPath(new URL('../../', import.meta.url));
 const planCliPath = fileURLToPath(new URL('../plan-install.mjs', import.meta.url));
 const renderCliPath = fileURLToPath(new URL('../render-templates.mjs', import.meta.url));
 const unresolvedPattern = /\{\{[a-z_]+\}\}/;
@@ -144,11 +146,39 @@ async function runCli(cliPath, args, expectFailure = false) {
   }
 }
 
-async function writePlanFromInstall(repoPath, planPath, extraArgs = []) {
-  const result = await runCli(planCliPath, ['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', ...extraArgs, '--json']);
-  await writeFile(planPath, result.stdout);
-  return JSON.parse(result.stdout);
+async function writePlanFromInstall(repoPath, planPath, extraArgs = [], configurationOverrides = {}) {
+  const assignmentIndex = extraArgs.indexOf('--agent-model-assignment');
+  let overrides = {};
+  let finalExtraArgs = [...extraArgs];
+  if (assignmentIndex >= 0) {
+    const assignment = JSON.parse(await readFile(extraArgs[assignmentIndex + 1], 'utf8'));
+    overrides = { model_policy: { ...assignment, mode: 'per_agent' } };
+    finalExtraArgs.splice(assignmentIndex, 2);
+  }
+  const config = await writeApprovedConfiguration(repoPath, { ...configurationOverrides, ...overrides });
+  try {
+    const result = await runCli(planCliPath, ['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', ...finalExtraArgs, '--config', config.path, '--json']);
+    await writeFile(planPath, result.stdout);
+    return JSON.parse(result.stdout);
+  } finally {
+    await rm(config.directory, { force: true, recursive: true });
+  }
 }
+
+test('package usage states OpenCode support, standalone ownership, external stop, restart, and named-agent handoff', async () => {
+  for (const relativePath of ['README.md', 'SKILL.md']) {
+    const contents = await readFile(join(packageRootPath, relativePath), 'utf8');
+    assert.match(contents, /Currently supports OpenCode/i, relativePath);
+    assert.match(contents, /other providers are not implemented/i, relativePath);
+    assert.match(contents, /standalone outputs[\s\S]{0,40}user-owned|user-owned[\s\S]{0,40}standalone outputs/i, relativePath);
+    assert.match(contents, /do not provide the cleanup themselves/i, relativePath);
+    assert.match(contents, /external maintenance/i, relativePath);
+    assert.match(contents, /stop before (?:changing|editing) `feature_list\.json`/i, relativePath);
+    assert.match(contents, /quit and\s+restart OpenCode or begin a fresh session/i, relativePath);
+    assert.match(contents, /generic assistant/i, relativePath);
+    assert.match(contents, /`spec-builder`[\s\S]*`leader`/i, relativePath);
+  }
+});
 
 test('renders backend plans deterministically without mutating final repo targets', async (t) => {
   const repoPath = await mkdtemp(join(tmpdir(), 'render-backend-repo-'));
@@ -199,7 +229,7 @@ test('renders backend plans deterministically without mutating final repo target
   );
   assert.equal(renderedFiles.includes('.agent-harness/install-report.md'), false);
   assert.equal(renderedFiles.includes('.agent-harness/manifest.json'), false);
-  assert.deepEqual(firstReport.not_rendered.map((entry) => entry.path), ['.agent-harness/install-report.md', '.agent-harness/manifest.json', 'progress/archive/.gitkeep']);
+  assert.deepEqual(firstReport.not_rendered.map((entry) => entry.path), ['.agent-harness/install-report.md', '.agent-harness/manifest.json']);
   assertValidOpenCodeAgent(opencodeAgents['.opencode/agents/leader.md'], 'primary');
   assertValidOpenCodeAgent(opencodeAgents['.opencode/agents/spec-builder.md'], 'primary');
   assertValidOpenCodeAgent(opencodeAgents['.opencode/agents/implementer.md'], 'subagent');
@@ -223,6 +253,10 @@ test('renders backend plans deterministically without mutating final repo target
     assert.match(normalized, /If that link is stale, unavailable, or unusable, search for current official OpenCode LSP documentation/i, path);
     assert.match(normalized, /do not invent configuration/i, path);
     assert.match(normalized, /Do not create or modify `opencode\.json` or `opencode\.jsonc` just to enable LSP/i, path);
+    assert.match(normalized, /quit and restart OpenCode or begin a fresh session/i, path);
+    assert.match(normalized, /generic assistant/i, path);
+    assert.match(normalized, /never install, update, repair, or rewrite harness infrastructure/i, path);
+    assert.match(normalized, /`SPEC\.md` when it exists/i, path);
     assert.doesNotMatch(contents, /code-nav|code_nav_supported_languages/);
     assert.doesNotMatch(contents, /^model:/m);
     assert.doesNotMatch(contents, /^tools:/m);
@@ -238,30 +272,26 @@ test('renders backend plans deterministically without mutating final repo target
   assert.equal(secondRun.stdout, firstRun.stdout);
   assert.deepEqual(await snapshotTree(outPath), renderedTree);
   assert.equal(plan.summary.create >= 10, true);
-  assert.equal(plan.summary.skip >= 1, true);
+  assert.equal(plan.summary.skip, 0);
 });
 
-test('renders frontend and generic plans with deterministic placeholder fallbacks', async (t) => {
+test('renders all four approved repository variants with neutral evidence boundaries and safe command states', async (t) => {
   const cases = [
     {
+      name: 'backend',
+      marker: /approved classification is backend/i,
+    },
+    {
       name: 'frontend',
-      repoFiles: {
-        'package.json': JSON.stringify({ name: 'frontend-app', dependencies: { next: '^14.0.0', react: '^18.0.0' } }, null, 2),
-        'package-lock.json': '{"lockfileVersion":3}',
-        'src/components/App.jsx': 'export default function App() { return null; }\n',
-      },
-      assertions: async (outPath) => {
-        assert.match(await readFile(join(outPath, 'docs/conventions.md'), 'utf8'), /Use npm/);
-        assert.match(await readFile(join(outPath, 'AGENTS.md'), 'utf8'), /Repository type: frontend/);
-      },
+      marker: /approved classification is frontend/i,
+    },
+    {
+      name: 'fullstack',
+      marker: /backend and frontend observations in separate subsections/i,
     },
     {
       name: 'generic',
-      repoFiles: { 'README.md': '# Sparse repo\n' },
-      assertions: async (outPath) => {
-        assert.match(await readFile(join(outPath, 'docs/verification.md'), 'utf8'), /```bash\nnull\n```/);
-        assert.match(await readFile(join(outPath, 'AGENTS.md'), 'utf8'), /Package manager: none/);
-      },
+      marker: /No application architecture is assumed/i,
     },
   ];
 
@@ -272,11 +302,25 @@ test('renders frontend and generic plans with deterministic placeholder fallback
       const outPath = await mkdtemp(join(tmpdir(), `render-${scenario.name}-out-`));
       t.after(() => Promise.all([rm(repoPath, { force: true, recursive: true }), rm(planDir, { force: true, recursive: true }), rm(outPath, { force: true, recursive: true })]));
 
-      await writeRepoFiles(repoPath, scenario.repoFiles);
+      await writeRepoFiles(repoPath, { 'README.md': '# Sparse repo\n' });
       const planPath = join(planDir, 'plan.json');
-      const plan = await writePlanFromInstall(repoPath, planPath);
+      const plan = await writePlanFromInstall(repoPath, planPath, [], {
+        repo_type: scenario.name,
+        commands: {
+          lint: { command: 'npm run lint', state: 'configured' },
+          build: { state: 'not_configured' },
+          test: { command: 'node --test', state: 'configured' },
+          type_check: { state: 'not_configured' },
+          start: { state: 'not_configured' },
+        },
+      });
       const result = await runCli(renderCliPath, ['--repo', repoPath, '--plan', planPath, '--out', outPath, '--json']);
       const report = JSON.parse(result.stdout);
+      const architecture = await readFile(join(outPath, 'docs/architecture.md'), 'utf8');
+      const conventions = await readFile(join(outPath, 'docs/conventions.md'), 'utf8');
+      const verification = await readFile(join(outPath, 'docs/verification.md'), 'utf8');
+      const checkpoints = await readFile(join(outPath, 'CHECKPOINTS.md'), 'utf8');
+      const agents = await readFile(join(outPath, 'AGENTS.md'), 'utf8');
 
       assert.equal(report.repo_type, scenario.name);
       assert.equal(report.rendered.some((entry) => entry.path === 'AGENTS.md'), true);
@@ -288,9 +332,37 @@ test('renders frontend and generic plans with deterministic placeholder fallback
       for (const relativePath of OPENCODE_AGENT_PATHS) {
         assertValidOpenCodeAgent(await readFile(join(outPath, relativePath), 'utf8'), relativePath.endsWith('leader.md') || relativePath.endsWith('spec-builder.md') ? 'primary' : 'subagent');
       }
-      await scenario.assertions(outPath);
+      assert.match(architecture, scenario.marker);
+      assert.match(verification, /```bash\nnpm run lint\n```/);
+      assert.match(verification, /```bash\nnode --test\n```/);
+      assert.equal((verification.match(/No configurado — confirmado por el usuario\./g) ?? []).length, 3);
+      assert.doesNotMatch(verification, /```(?:bash)?\n(?:null|undefined|\s*)\n```/);
+      assert.doesNotMatch(`${agents}\n${checkpoints}\n${conventions}`, /`(?:null|undefined)`|```bash\n\s*\n```/);
+      assert.match(agents, /Read `SPEC\.md` when it exists/);
+      assert.match(agents, /external maintenance actor/i);
+      assert.match(agents, /generic assistant\s+must not execute their workflow as a fallback/i);
+      if (scenario.name === 'generic') {
+        assert.doesNotMatch(architecture, /handlers or controllers|guards|DTOs|mappers|repositories|database entities|HTTP clients|databases|schedulers|cron workers|ingestion pipelines|checkpoints|frontend component\/page layouts/i);
+        assert.doesNotMatch(conventions, /src\/<domain>|src\/clients|controller|DTO|mapper|database|scheduler|cron|ingestion/i);
+      }
     });
   }
+});
+
+test('fails before writing when a ready plan command state is invalid', async (t) => {
+  const repoPath = await mkdtemp(join(tmpdir(), 'render-invalid-command-repo-'));
+  const planDir = await mkdtemp(join(tmpdir(), 'render-invalid-command-plan-'));
+  const outPath = await mkdtemp(join(tmpdir(), 'render-invalid-command-out-'));
+  t.after(() => Promise.all([rm(repoPath, { force: true, recursive: true }), rm(planDir, { force: true, recursive: true }), rm(outPath, { force: true, recursive: true })]));
+  await writeRepoFiles(repoPath, { 'README.md': '# Repo\n' });
+  const planPath = join(planDir, 'plan.json');
+  const plan = await writePlanFromInstall(repoPath, planPath);
+  plan.configuration.commands.start = { command: null, state: 'configured' };
+  await writeFile(planPath, `${JSON.stringify(plan, null, 2)}\n`);
+  const result = await runCli(renderCliPath, ['--repo', repoPath, '--plan', planPath, '--out', outPath, '--json'], true);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /configuration\.commands\.start\.command must be a non-empty string/);
+  assert.deepEqual(await snapshotTree(outPath), []);
 });
 
 test('renders opted-in OpenCode LSP config exactly and does not generate forbidden alternatives', async (t) => {
@@ -341,6 +413,9 @@ test('renders approved OpenCode agent model assignments without changing tempera
       explorer: 'openai/gpt-5-mini',
       implementer: 'openai/gpt-5',
       leader: 'anthropic/claude-sonnet-4-5-20250929',
+      'repository-steward': 'openai/gpt-5-mini',
+      reviewer: 'openai/gpt-5-mini',
+      'spec-builder': 'openai/gpt-5',
     },
   }, null, 2)}\n`);
 
@@ -353,9 +428,9 @@ test('renders approved OpenCode agent model assignments without changing tempera
   assertValidOpenCodeAgent(await readFile(join(outPath, '.opencode/agents/leader.md'), 'utf8'), 'primary', 'anthropic/claude-sonnet-4-5-20250929');
   assertValidOpenCodeAgent(await readFile(join(outPath, '.opencode/agents/implementer.md'), 'utf8'), 'subagent', 'openai/gpt-5');
   assertValidOpenCodeAgent(await readFile(join(outPath, '.opencode/agents/explorer.md'), 'utf8'), 'subagent', 'openai/gpt-5-mini');
-  assertValidOpenCodeAgent(await readFile(join(outPath, '.opencode/agents/reviewer.md'), 'utf8'), 'subagent');
+  assertValidOpenCodeAgent(await readFile(join(outPath, '.opencode/agents/reviewer.md'), 'utf8'), 'subagent', 'openai/gpt-5-mini');
   assert.match(await readFile(join(outPath, '.opencode/agents/leader.md'), 'utf8'), /^model: anthropic\/claude-sonnet-4-5-20250929$/m);
-  assert.doesNotMatch(await readFile(join(outPath, '.opencode/agents/reviewer.md'), 'utf8'), /^model:/m);
+  assert.match(await readFile(join(outPath, '.opencode/agents/reviewer.md'), 'utf8'), /^model: openai\/gpt-5-mini$/m);
   assert.match(await readFile(join(outPath, '.opencode/agents/leader.md'), 'utf8'), /^temperature: 0\.3$/m);
   assert.match(await readFile(join(outPath, '.opencode/agents/implementer.md'), 'utf8'), /^temperature: 0\.2$/m);
   assert.match(await readFile(join(outPath, '.opencode/agents/explorer.md'), 'utf8'), /^temperature: 0\.0$/m);
@@ -371,8 +446,19 @@ test('fails clearly when a required placeholder cannot resolve', async (t) => {
   const repoBefore = await snapshotTree(repoPath);
   const planPath = join(planDir, 'plan.json');
   await writeFile(planPath, `${JSON.stringify({
+    plan_status: 'ready',
     mode: 'install',
     provider: 'opencode',
+    configuration: {
+      project_name: {},
+      repo_type: 'generic',
+      ai_provider: 'opencode',
+      package_manager: 'none',
+      commands: {
+        lint: { state: 'not_configured' }, build: { state: 'not_configured' }, test: { state: 'not_configured' },
+        type_check: { state: 'not_configured' }, start: { state: 'not_configured' },
+      },
+    },
     project_name: {},
     repo_type: 'generic',
     package_manager: 'none',
@@ -384,6 +470,20 @@ test('fails clearly when a required placeholder cannot resolve', async (t) => {
   assert.equal(result.code, 1);
   assert.deepEqual(await snapshotTree(repoPath), repoBefore);
   assert.match(result.stderr, /Missing required placeholder values.*project_name/);
+  assert.deepEqual(await snapshotTree(outPath), []);
+});
+
+test('rejects blocked draft plans before writing standalone render output', async (t) => {
+  const repoPath = await mkdtemp(join(tmpdir(), 'render-blocked-repo-'));
+  const planDir = await mkdtemp(join(tmpdir(), 'render-blocked-plan-'));
+  const outPath = await mkdtemp(join(tmpdir(), 'render-blocked-out-'));
+  t.after(() => Promise.all([rm(repoPath, { force: true, recursive: true }), rm(planDir, { force: true, recursive: true }), rm(outPath, { force: true, recursive: true })]));
+  await writeRepoFiles(repoPath, { 'README.md': '# Repo\n' });
+  const planPath = join(planDir, 'plan.json');
+  await writeFile(planPath, `${JSON.stringify({ actions: [], mode: 'install', pending_decisions: ['model_policy'], plan_status: 'blocked' }, null, 2)}\n`);
+  const result = await runCli(renderCliPath, ['--repo', repoPath, '--plan', planPath, '--out', outPath, '--json'], true);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /Blocked plans cannot be rendered/);
   assert.deepEqual(await snapshotTree(outPath), []);
 });
 

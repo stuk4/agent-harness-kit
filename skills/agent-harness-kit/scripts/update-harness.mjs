@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 
 import { lstat, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 import { applyHarness } from './apply-harness.mjs';
-import { normalizeAgentModelAssignment } from './lib/agent-model-assignment.mjs';
 import { OPENCODE_LSP_CONFIG_PATH, OPENCODE_LSP_CONFIG_TEMPLATE_PATH } from './lib/opencode-config.mjs';
 import { createInstallPlan } from './plan-install.mjs';
 import { renderPlan } from './render-templates.mjs';
 import { validateHarness } from './validate-harness.mjs';
+import { expectedOwnership, SEEDED_MUTABLE, SEEDED_MUTABLE_PATHS } from './lib/manifest-ownership.mjs';
+import { classifyActions, exitCodeForResult } from './lib/operation-result.mjs';
+import { renderInstallReport, writeReportAndManifest } from './lib/install-report.mjs';
 
-const USAGE = 'Usage: node scripts/update-harness.mjs --repo <path> [--add-skill <name> ...] [--agent-model-assignment <path>] [--mode dry-run|apply] [--json]';
+const USAGE = 'Usage: node scripts/update-harness.mjs --repo <path> [--config <approved-config.json>] [--add-skill <name> ...] [--repair-missing-seeded <repo-relative-path> ...] [--mode dry-run|apply] [--allow-partial] [--json]';
 const MANIFEST_PATH = '.agent-harness/manifest.json';
 const SKILL_REGISTRY_PATH = '.agents/skill-registry.md';
 const SKILL_REGISTRY_ROW_PATTERN = /^\|\s*`([^`]+)`\s*\|\s*((?:\\\||[^|])*)\|\s*((?:\\\||[^|])*)\|\s*`([^`]+)`\s*\|$/;
@@ -164,12 +166,14 @@ async function loadInstalledManifest(repoPath) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error(`Existing harness manifest must be a JSON object: ${MANIFEST_PATH}`);
   }
+  if (parsed.manifest_version !== 1 && parsed.manifest_version !== 2) throw new Error('Existing harness manifest_version must equal 1 or 2.');
+  if (!parsed.files || typeof parsed.files !== 'object' || Array.isArray(parsed.files)) throw new Error('Existing harness manifest files must be a JSON object.');
 
   return {
-    agent_model_assignment: parsed.agent_model_assignment == null
-      ? null
-      : normalizeAgentModelAssignment({ ...parsed.agent_model_assignment, approved: true }, { provider: normalizeString(parsed.provider, 'Existing manifest provider') }),
+    configuration: parsed.configuration ?? null,
     enable_opencode_lsp: hasManagedOpenCodeLspConfig(parsed.files),
+    files: parsed.files,
+    manifest_version: parsed.manifest_version,
     provider: normalizeString(parsed.provider, 'Existing manifest provider'),
     repo_type: normalizeString(parsed.repo_type, 'Existing manifest repo_type'),
     installed_skills: normalizeInstalledSkills(parsed.installed_skills, 'Existing manifest installed_skills'),
@@ -180,26 +184,42 @@ async function loadInstalledManifest(repoPath) {
   };
 }
 
-async function loadAgentModelAssignment(path, provider) {
+async function loadConfiguration(path) {
   if (!path) return null;
   let parsed;
   try {
     parsed = JSON.parse(await readFile(resolve(path), 'utf8'));
   } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(`Agent model assignment file is not valid JSON: ${path}`);
-    if (error?.code === 'ENOENT') throw new Error(`Agent model assignment file does not exist: ${path}`);
+    if (error instanceof SyntaxError) throw new Error(`Installation configuration file is not valid JSON: ${path}`);
+    if (error?.code === 'ENOENT') throw new Error(`Installation configuration file does not exist: ${path}`);
     throw error;
   }
-  return normalizeAgentModelAssignment(parsed, { provider });
+  return parsed;
+}
+
+function normalizeRepairPath(value) {
+  if (typeof value !== 'string' || value.trim() === '' || value !== value.trim() || value.includes('\\')) {
+    throw new Error(`Unsafe repair path: ${value}`);
+  }
+  const normalized = posix.normalize(value);
+  if (normalized !== value || normalized.startsWith('/') || normalized.startsWith('../') || normalized.includes('/../') || /^[A-Za-z]:\//.test(normalized)) {
+    throw new Error(`Unsafe repair path: ${value}`);
+  }
+  if (!SEEDED_MUTABLE_PATHS.includes(normalized)) throw new Error(`Unknown seeded-mutable repair path: ${normalized}`);
+  return normalized;
 }
 
 function parseCliArgs(argv) {
-  const args = { add_skills: [], agent_model_assignment: null, json: false, mode: 'dry-run', repo: null };
+  const args = { add_skills: [], allow_partial: false, config: null, json: false, mode: 'dry-run', repair_missing_seeded: [], repo: null };
 
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
     if (value === '--json') {
       args.json = true;
+      continue;
+    }
+    if (value === '--allow-partial') {
+      args.allow_partial = true;
       continue;
     }
     if (value === '--add-skill') {
@@ -211,16 +231,16 @@ function parseCliArgs(argv) {
       index += 1;
       continue;
     }
-    if (value === '--agent-model-assignment') {
+    if (value === '--repair-missing-seeded') {
       const nextValue = argv[index + 1] ?? null;
       if (!nextValue || nextValue.startsWith('--')) {
-        throw new Error('Missing required --agent-model-assignment <path> argument.');
+        throw new Error('Missing required --repair-missing-seeded <repo-relative-path> argument.');
       }
-      args.agent_model_assignment = nextValue;
+      args.repair_missing_seeded.push(normalizeRepairPath(nextValue));
       index += 1;
       continue;
     }
-    if (value === '--mode' || value === '--repo') {
+    if (value === '--config' || value === '--mode' || value === '--repo') {
       const nextValue = argv[index + 1] ?? null;
       if (!nextValue || nextValue.startsWith('--')) {
         throw new Error(`Missing required ${value} <value> argument.`);
@@ -237,6 +257,7 @@ function parseCliArgs(argv) {
     throw new Error(`Unsupported mode: ${args.mode}`);
   }
   args.add_skills = [...new Set(args.add_skills)].sort((left, right) => left.localeCompare(right));
+  args.repair_missing_seeded = [...new Set(args.repair_missing_seeded)].sort((left, right) => left.localeCompare(right));
   return args;
 }
 
@@ -244,8 +265,14 @@ function sanitizePlan(plan) {
   return {
     ...(plan.agent_model_assignment ? { agent_model_assignment: { ...plan.agent_model_assignment, agents: { ...plan.agent_model_assignment.agents } } } : {}),
     actions: plan.actions.map((action) => ({ ...action })),
+    ...(plan.configuration ? { configuration: plan.configuration } : {}),
+    detected: plan.detected ? { ...plan.detected, commands: { ...plan.detected.commands } } : null,
+    generated_agents: [...(plan.generated_agents ?? [])],
     installed_skills: [...(plan.installed_skills ?? [])],
     model_assignment_status: plan.model_assignment_status,
+    model_policy: plan.model_policy ?? null,
+    pending_decisions: [...(plan.pending_decisions ?? [])],
+    plan_status: plan.plan_status,
     provider: plan.provider,
     project_name: plan.project_name,
     repo_type: plan.repo_type,
@@ -274,6 +301,7 @@ function sanitizeApplyReport(report) {
     },
     blocked: report.blocked.map((entry) => ({ ...entry })),
     manifest: { ...report.manifest },
+    migration: { ...report.migration },
     skipped: report.skipped.map((entry) => ({ ...entry })),
     summary: { ...report.summary },
     warnings: [...report.warnings],
@@ -302,7 +330,7 @@ function sanitizeSkillsReport(report) {
   };
 }
 
-export async function updateHarness({ addSkills = [], agentModelAssignmentPath = null, mode, repoPath }) {
+export async function updateHarness({ addSkills = [], allowPartial = false, configurationPath = null, mode, repairMissingSeeded = [], repoPath }) {
   const manifest = await loadInstalledManifest(repoPath);
   const skillState = resolveSkillState({
     existingSkills: manifest.installed_skills,
@@ -312,10 +340,11 @@ export async function updateHarness({ addSkills = [], agentModelAssignmentPath =
   const tempRoot = await mkdtemp(join(tmpdir(), 'update-harness-'));
 
   try {
-    const agentModelAssignment = await loadAgentModelAssignment(agentModelAssignmentPath, manifest.provider)
-      ?? manifest.agent_model_assignment;
+    const replacementConfiguration = await loadConfiguration(configurationPath);
+    const configuration = replacementConfiguration ?? manifest.configuration;
+    if (!configuration) throw new Error('Update requires an explicitly approved model policy; supply --config <approved-config.json>.');
     const installPlan = await createInstallPlan({
-      agentModelAssignment,
+      configuration,
       enableOpencodeLsp: manifest.enable_opencode_lsp,
       provider: manifest.provider,
       repoPath,
@@ -330,30 +359,129 @@ export async function updateHarness({ addSkills = [], agentModelAssignmentPath =
       use_feature_list: manifest.use_feature_list,
     };
 
+    const repairs = [];
+    for (const rawPath of repairMissingSeeded) {
+      const path = normalizeRepairPath(rawPath);
+      const manifestEntry = manifest.files?.[path];
+      if (!manifestEntry || expectedOwnership(path) !== SEEDED_MUTABLE) throw new Error(`Repair path is not owned by the installed harness as seeded_mutable: ${path}`);
+      const ownership = manifest.manifest_version === 1 ? expectedOwnership(path) : manifestEntry.ownership;
+      if (ownership !== SEEDED_MUTABLE) throw new Error(`Repair path is not owned by the installed harness as seeded_mutable: ${path}`);
+      if ((await getPathKind(join(repoPath, path))) !== null) throw new Error(`Repair path already exists and will not be overwritten: ${path}`);
+      const actionIndex = plan.actions.findIndex((action) => action.path === path);
+      if (
+        actionIndex < 0
+        || typeof manifestEntry.template !== 'string'
+        || plan.actions[actionIndex].template !== manifestEntry.template
+      ) {
+        throw new Error(`No approved seed is available for repair path: ${path}`);
+      }
+      plan.actions[actionIndex] = {
+        ...plan.actions[actionIndex],
+        ownership: SEEDED_MUTABLE,
+        reason: 'explicit_missing_seeded_repair',
+        repair: true,
+        type: 'create',
+      };
+      repairs.push({ path, status: 'pending' });
+    }
+    plan.summary = plan.actions.reduce((summary, action) => ({ ...summary, [action.type]: summary[action.type] + 1 }), { create: 0, update: 0, skip: 0, conflict: 0 });
+
     const renderReport = await renderPlan({
       outPath: join(tempRoot, 'rendered'),
       plan,
       repoPath,
     });
-    const applyReport = await applyHarness({
-      mode,
+    const preflightReport = await applyHarness({
+      mode: 'dry-run',
       plan,
       renderedPath: join(tempRoot, 'rendered'),
       repoPath,
     });
+    const preflightClassification = classifyActions({ allowPartial, applyReport: preflightReport, operationMode: 'dry-run', plan });
+    const preflightBlocked = preflightClassification.status === 'failed'
+      || (preflightClassification.status === 'partial' && !allowPartial);
+    const applyReport = mode === 'apply' && !preflightBlocked
+      ? await applyHarness({ mode, plan, renderedPath: join(tempRoot, 'rendered'), repoPath })
+      : preflightReport;
+    const classification = classifyActions({ allowPartial, applyReport, operationMode: mode, plan });
+    if (manifest.manifest_version === 1 && mode === 'dry-run') {
+      applyReport.migration = { from: 1, planned: true, persisted: false, to: 2 };
+    }
+    for (const repair of repairs) {
+      repair.status = mode === 'dry-run'
+        ? (applyReport.would_apply.some((entry) => entry.path === repair.path && entry.repair === true) ? 'would_repair' : 'blocked')
+        : (applyReport.applied.some((entry) => entry.path === repair.path && entry.repair === true) ? 'repaired' : 'blocked');
+    }
 
     const report = {
       apply: sanitizeApplyReport(applyReport),
-      mode,
+      mode: 'update',
+      operation_mode: mode,
       plan: sanitizePlan(plan),
       render: sanitizeRenderReport(renderReport),
       repo: repoPath,
+      repairs,
       skills: sanitizeSkillsReport(skillState),
-      validation: null,
+      status: classification.status,
+      authorized_partial: classification.authorized_partial,
+      mutated: mode === 'apply' && applyReport.summary.applied > 0,
+      summary: {
+        applied: mode === 'apply' ? applyReport.summary.applied : 0,
+        repaired: repairs.filter((entry) => entry.status === 'repaired').length,
+        skipped: classification.actions.filter((entry) => entry.outcome === 'skipped' || entry.outcome === 'accepted').length,
+        blocked: classification.actions.filter((entry) => entry.outcome === 'blocked').length,
+        failed: classification.status === 'failed' ? 1 : 0,
+      },
+      pending_decisions: [...(plan.pending_decisions ?? [])],
+      conflicts: classification.conflicts,
+      validation: { valid: mode === 'dry-run' && classification.status !== 'failed', errors: [], warnings: [] },
+      reload_required: mode === 'apply' && applyReport.applied.some((entry) => entry.path.startsWith('.opencode/agents/') || entry.path === 'opencode.json'),
+      handoff: {
+        required: mode === 'apply' && (classification.status === 'complete' || classification.authorized_partial),
+        target: 'named_harness_agents',
+        next_agent: 'none',
+        reason: mode === 'apply' && (classification.status === 'complete' || classification.authorized_partial)
+          ? 'Harness maintenance is complete; no project task was requested by this command.'
+          : '',
+      },
+      report_path: '.agent-harness/install-report.md',
     };
 
-    if (mode === 'apply') {
-      report.validation = sanitizeValidationReport(await validateHarness(repoPath));
+    if (mode === 'apply' && !preflightBlocked) {
+      report.validation = sanitizeValidationReport(await validateHarness(repoPath, { requireInstallReport: false }));
+      if (!report.validation.valid) {
+        report.status = 'failed';
+        report.authorized_partial = false;
+        report.failure_kind = 'validation';
+        report.summary.failed = Math.max(1, report.validation.errors.length);
+      }
+      if (report.mutated) {
+        const reportActions = classification.actions.map((entry) => (
+          entry.path === '.agent-harness/manifest.json' || entry.path === '.agent-harness/install-report.md'
+            ? { ...entry, outcome: 'applied' }
+            : entry
+        ));
+        report.summary.applied = reportActions.filter((entry) => entry.outcome === 'applied').length;
+        const reportContents = renderInstallReport({
+          actions: reportActions,
+          cleanup: { status: 'complete' },
+          conflicts: report.conflicts,
+          migration: applyReport.migration,
+          operation: 'update',
+          plan,
+          repairs: repairs.filter((entry) => entry.status === 'repaired'),
+          result: report,
+        });
+        await writeReportAndManifest({ repoPath, reportContents });
+        const coherentValidation = sanitizeValidationReport(await validateHarness(repoPath, { requireInstallReport: true }));
+        if (!coherentValidation.valid) {
+          report.status = 'failed';
+          report.authorized_partial = false;
+          report.failure_kind = 'validation';
+          report.summary.failed = Math.max(1, coherentValidation.errors.length);
+        }
+        report.validation = coherentValidation;
+      }
     }
 
     return report;
@@ -372,7 +500,7 @@ function formatReport(report) {
     ? report.skills.final_installed.join(', ')
     : 'none';
   const lines = [
-    `Update mode: ${report.mode}`,
+    `Update mode: ${report.operation_mode}`,
     `Repo: ${report.repo}`,
     `Provider: ${report.plan.provider}`,
     `Variant: ${report.plan.variant}`,
@@ -387,12 +515,14 @@ function formatReport(report) {
     `Render summary: rendered=${report.render.summary.rendered}, not_rendered=${report.render.summary.not_rendered}`,
     `Apply summary: applied=${report.apply.summary.applied}, blocked=${report.apply.summary.blocked}, skipped=${report.apply.summary.skipped}, would_apply=${report.apply.summary.would_apply}`,
     `Manifest: ${report.apply.manifest.written ? `wrote ${report.apply.manifest.path}` : `not written (${report.apply.manifest.path})`}`,
+    `Manifest migration: ${report.apply.migration.planned ? `v${report.apply.migration.from} -> v${report.apply.migration.to} (${report.apply.migration.persisted ? 'persisted' : 'planned'})` : 'none'}`,
   ];
 
   lines.push(...formatActionList('Plan conflicts', report.plan.actions.filter((action) => action.type === 'conflict'), (entry) => `${entry.path}: ${entry.reason}`));
   lines.push(...formatActionList('Selected models', report.apply.agent_model_assignment.agents, (entry) => `${entry.agent}: ${entry.model}`));
   lines.push(...formatActionList('Apply blocked', report.apply.blocked, (entry) => `${entry.path}: ${entry.reason}`));
   lines.push(...formatActionList('Apply skipped', report.apply.skipped, (entry) => `${entry.path}: ${entry.reason}`));
+  lines.push(...formatActionList('Repairs', report.repairs, (entry) => `${entry.path}: ${entry.status}`));
   lines.push(...formatActionList('Skill warnings', report.skills.warnings, (entry) => `${entry.skill}: ${entry.code} (${entry.reason})`));
 
   if (report.validation) {
@@ -440,7 +570,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   let report;
   try {
-    report = await updateHarness({ addSkills: args.add_skills, agentModelAssignmentPath: args.agent_model_assignment, mode: args.mode, repoPath });
+    report = await updateHarness({ addSkills: args.add_skills, allowPartial: args.allow_partial, configurationPath: args.config, mode: args.mode, repairMissingSeeded: args.repair_missing_seeded, repoPath });
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
@@ -448,6 +578,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
 
   process.stdout.write(args.json ? `${JSON.stringify(report, null, 2)}\n` : `${formatReport(report)}\n`);
+  process.exitCode = exitCodeForResult(report);
 }
 
 const isDirectRun = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);

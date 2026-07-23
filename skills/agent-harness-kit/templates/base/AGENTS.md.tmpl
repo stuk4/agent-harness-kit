@@ -13,7 +13,10 @@
 2. Read `feature_list.json` and select only one active feature at a time.
 3. Read `CHECKPOINTS.md` so the expected review bar is explicit before you
    edit.
-4. Read `SPEC.md`, the selected feature, and any linked spec.
+4. Read `SPEC.md` when it exists. If it does not exist, use
+   `feature_list.json` as executable truth and read the selected feature's
+   linked long-form spec when present. Do not fail or invent a product
+   contract solely because `SPEC.md` is absent.
 5. Read `docs/architecture.md`, `docs/conventions.md`, and
    `docs/verification.md` before editing.
 
@@ -29,16 +32,18 @@
 | `docs/verification.md` | How to verify that your work works                        | Before declaring a task `done`   |
 | `CHECKPOINTS.md`       | Objective criteria for "correct end state"                | Before self-evaluating or closing |
 | `docs/specs/`          | Optional long-form feature specs                          | When the selected feature links one |
-| `src/`                 | Application code                                          | To implement                     |
+| repository sources     | Existing project artifacts                                | As evidence requires             |
 
 ## 3. Hard rules (non-negotiable)
 
 - **One feature at a time.** Do not mix changes from several tasks in the
   same session.
 
-- **Do not declare a task `done` unless everything is OK.** Run `{{lint_command}}`
-  and `{{build_command}}`. Both must pass clean. Run `{{test_command}}` when the change
-  has test coverage.
+- **Do not declare a task `done` unless everything is OK.** Require only the
+  configured commands listed below; never run a null, empty, undefined, or
+  placeholder command.
+
+{{configured_command_list}}
 - **Document what you do** in `progress/current.md` while you work, not at
   the end.
 - **Leave the repository clean** before closing the session (see §5).
@@ -198,7 +203,7 @@ When the user approves creating the spec:
     "FooModule registers controller, service, and entity",
     "Entity registered in root module",
     "docs/API_ENDPOINTS.md row updated from pending to completed",
-    "{{lint_command}} clean and {{build_command}} succeeds"
+    "All relevant configured commands pass"
   ],
   "status": "pending"
 }
@@ -263,6 +268,29 @@ Before finishing (responsible: leader):
 - Re-read the relevant section of `docs/`.
 - If a tool is not doing what you expect, **do not invent a workaround**:
   document the blocker in `progress/current.md` and stop the session.
+
+## 7. Harness Maintenance Ownership And Handoff
+
+An external maintenance actor may inspect, collect approved configuration,
+plan, render, dry-run, apply, update, explicitly repair missing seeded files,
+and validate harness infrastructure. During initial installation it may seed
+only the lifecycle files in the approved plan.
+
+After installation or maintenance, that actor must stop before changing
+`feature_list.json`, `docs/specs/*`, `progress/*`, feature status,
+implementation reports, stewardship reports, review reports, or lifecycle
+closeout state. Reading this file does not transfer project-lifecycle
+ownership. Direct the user to `spec-builder` for a new feature or `leader` for
+an existing pending feature; do not invoke or impersonate either role.
+
+Only the authorized named agents may perform their assigned lifecycle phases:
+`spec-builder`, `leader`, `implementer`, `repository-steward`, `reviewer`, and
+`explorer`. If those agents are unavailable in the current provider session,
+stop and tell the user to reload or begin a fresh session. A generic assistant
+must not execute their workflow as a fallback.
+
+Named harness agents must not install, update, repair, or rewrite harness
+infrastructure. That remains external maintenance work.
 
 ---
 

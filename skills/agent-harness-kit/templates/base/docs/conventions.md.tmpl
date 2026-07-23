@@ -1,167 +1,29 @@
-# Code Conventions
+# Conventions — {{project_name}}
 
-Consistency is part of correctness. New code should match the repository's
-existing patterns unless there is a clear reason to change them intentionally.
+## Evidence Boundary
 
-## Language and Tooling
+Match conventions demonstrated by the repository and its approved tooling.
+Do not infer a framework, layering model, directory shape, or naming scheme
+from the repository classification alone.
 
-- Use the repository's primary language for all application code.
-- Keep code compatible with the repository's type checker and linter
-  configuration.
-- Follow the formatting rules already enforced by the project formatter.
-- Use {{package_manager}} (or the configured package manager).
+{{conventions_variant_guidance}}
 
-## Imports
+## Tooling
 
-- Group imports in a predictable order: external packages first, then project
-  imports, then relative imports when they are truly local.
-- Avoid deep relative imports when an import from the module root keeps
-  intent clearer.
-- Do not expose internal details of one module from another module:
-  import from the module's index or barrel when one exists.
+- Approved package manager: `{{package_manager}}`.
+- Use only the configured commands listed below.
 
-## Naming
+{{configured_command_list}}
 
-- Classes: `PascalCase` (e.g. `UserService`, `OrderController`).
-- Modules: follow the project's existing naming convention.
-- Handlers / controllers: follow the project's existing naming convention.
-- Services: verb- or domain-oriented names (e.g. `OrderQueryService`).
-- Mappers: with transformation methods that read clearly (`fromRaw`, `toEntity`).
-- CLI commands: registered with a `domain:action` name
-  (e.g. `user:seed-roles`, `order:backfill`).
-- Schedulers: with explicit names on the cron.
-- Enums: follow the project's existing convention.
-- Contracts / DTOs: with usage suffix (`CreateXxxDto`, `XxxResponseDto`).
-- Models / entities: following the style already present in the feature;
-  keep consistency within the module.
-- External payload interfaces: raw types kept separate from normalized
-  types (repo rule for external clients).
+## Existing Patterns
 
-## Folder Ownership
+> Pending repository evidence: document naming, formatting, imports, source
+> ownership, test placement, and error-handling patterns with concrete paths.
 
-- Each domain module lives under `src/<domain>/` with its module definition,
-  handlers, services, models, and commands.
-- External clients live under `src/clients/<source>/` and do not expose
-  public endpoints — only providers.
-- Code shared across multiple features goes in a shared location.
-- Keep code in the smallest module that needs it. If it is reused across
-  domains, only then move it to shared infrastructure or clients.
+## Change Rules
 
-## Modules
-
-Base pattern for a feature module:
-
-> **Unknown — to be filled from repository evidence or user input:**
-> - What is the module composition pattern for this project?
-
-- Export data access layers when another module needs the feature's
-  repositories.
-- Do not declare the same provider in two modules: import the owning module.
-- Avoid circular dependencies; if they appear, rethink the module boundary
-  before reaching for forward references.
-
-## Handlers / Controllers
-
-- One handler per resource/domain, focused on routing and input validation.
-- Do not put business logic or queries in the handler — that belongs in the
-  service.
-- Apply guards explicitly on public endpoints.
-- Use the project's configured validation mechanism.
-
-## Services
-
-- Services concentrate domain logic and orchestration.
-- Inject data access layers. Do not instantiate them by hand.
-- Inject external clients — do not call raw HTTP directly inside a domain
-  service.
-- Keep each service narrow. If it starts mixing unrelated flows, split it
-  (query vs command service is a pattern already present in the repo).
-
-## External Clients (`src/clients/`)
-
-- Each external source has its own module with a dedicated service.
-- Always include a mapper with **raw** types separated from **normalized**
-  types (repo rule). The client service exposes the normalized type; the raw
-  stays internal.
-- Do not expose public endpoints from `src/clients/`.
-- Handle errors and retries inside the client, not in the consumer.
-
-## Mappers
-
-- They convert external payloads into domain models.
-- They are pure and deterministic.
-- They do not hide HTTP calls, caching, or side effects.
-- If a transformation needs IO, it is not a mapper — it is a service.
-
-## Contracts and Types
-
-- Contracts validate input using the project's validation library.
-- Interfaces define contracts; they do not contain behavior.
-- Response contracts describe the shape of the payload sent to the client,
-  not the internal entity.
-- Do not reuse internal models as response contracts — map explicitly.
-
-## Models / Entities
-
-- One model per table or resource, with a name that reflects its role.
-- Define explicit relations with deletion rules when applicable.
-- Use indexes for columns filtered frequently.
-- Remember schema changes may be applied automatically in development;
-  any schema change should be applied without errors.
-
-## Background Commands
-
-- Each command lives in its domain module.
-- Command name: `domain:action`.
-- Ingestion commands must be **idempotent**: use checkpointing to record
-  progress and avoid reprocessing.
-- The bootstrap command orchestrates the full seed in sequence;
-  individual commands must also be runnable in isolation.
-
-## Schedulers
-
-- One scheduler per background flow, in the domain module.
-- Register the scheduler with an explicit name.
-- Reuse the service — the scheduler only triggers, it does not reimplement
-  logic.
-- Check the existing registry in `docs/architecture.md` before adding a new
-  one, to avoid name collisions.
-
-## Error Handling
-
-- Throw or return the project's standard error types instead of returning
-  hand-built error responses.
-- External clients handle retries and map source-specific errors;
-  do not propagate raw errors to the consumer.
-
-## Auth
-
-- Clearly distinct audiences (see `docs/architecture.md`).
-- Admin endpoints carry the appropriate admin guard.
-- Public data endpoints carry the appropriate public guard — no exceptions.
-
-## Environment Variables
-
-- Every new env must be added to the validation schema.
-- Do not read environment variables directly from a domain service; inject
-  configuration.
-- Envs are validated on boot — a change that breaks the schema makes the
-  dev server fail before any request.
-
-## Tests
-
-- Tests live next to the code or under a dedicated test directory for
-  integration tests.
-- Names oriented toward expected behavior, not the method name.
-- Mock the boundaries (HTTP, repositories) and keep the unit under test real.
-- For services that depend on dependency injection, use the project's testing
-  module with mocked providers.
-
-## When Adding New Code
-
-- Reuse existing infrastructure before introducing a new pattern.
-- Extend the current feature module instead of creating parallel directories.
-- If a rule must be broken, document the reason in the change itself
-  (commit message or a short comment in the relevant place).
-- Before creating a new module or endpoint, read `docs/architecture.md` to
-  confirm it fits the intended structure.
+- Keep code in the smallest existing owner that fits the behavior.
+- Reuse an observed pattern before introducing a new one.
+- Preserve uncertainty when evidence conflicts or is absent.
+- Record an approved convention change in this document before relying on it
+  as a repository-wide rule.

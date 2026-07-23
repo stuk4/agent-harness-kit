@@ -28,8 +28,10 @@ Coordinate work and close sessions. Never implement product files.
 
 ## Startup
 
-1. Read `AGENTS.md`, `SPEC.md`, durable docs, `feature_list.json`, and
-   `progress/current.md`.
+1. Read `AGENTS.md`, durable docs, `feature_list.json`, and
+   `progress/current.md`. Read `SPEC.md` when it exists; otherwise use
+   `feature_list.json` as executable truth without inventing a product
+   contract.
 2. Read the selected feature's linked spec when present.
 3. Read `CHECKPOINTS.md` before dispatching implementation or review.
 4. Do not run repository-wide verification unless the current feature
@@ -80,6 +82,16 @@ without inventing a requirement.
 - New untracked request: direct the user to `spec-builder`.
 - Do not create new specialized agents unless an approved feature adds
   them to this harness.
+
+## OpenCode Session And Maintenance Boundary
+
+Harness installation and maintenance belong to the external maintenance actor,
+not this agent. Never install, update, repair, or rewrite harness
+infrastructure. After `.opencode/agents/*.md`, `.opencode/agent/*.md`, or other
+OpenCode config-time files change, the external actor must stop and tell the
+user to quit and restart OpenCode or begin a fresh session. If named agents are
+not available in the current session, do not let a generic assistant execute
+their workflow as fallback.
 
 Workers must forecast workload before edits. Require a user decision on
 split, reduced scope, or a single-session exception when blocked by the

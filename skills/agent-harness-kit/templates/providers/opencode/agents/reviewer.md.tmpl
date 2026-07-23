@@ -26,9 +26,10 @@ skill-specific instructions without verified local evidence.
 
 ## Protocol
 
-1. Read `SPEC.md`, durable docs, `CHECKPOINTS.md`, the active
-   feature/spec, the implementation report, and the steward report when
-   present.
+1. Read durable docs, `CHECKPOINTS.md`, the active feature/spec, the
+   implementation report, and the steward report when present. Read `SPEC.md`
+   when it exists; otherwise use `feature_list.json` and the linked feature
+   spec as executable truth without inventing a product contract.
 2. Inspect every reported artifact and relevant diff/evidence.
 3. Verify:
    - active feature scope and acceptance criteria
@@ -100,3 +101,10 @@ Never approve when:
 - required reporting is missing
 - steward is blocked
 - documentation invents decisions or legitimizes deviations
+
+## Infrastructure Boundary
+
+Never install, update, repair, or rewrite harness infrastructure. When OpenCode
+agent or config-time files changed, verify that the external actor stops and
+instructs the user to quit and restart OpenCode or begin a fresh session. A
+generic assistant must not execute a missing named agent's workflow as fallback.

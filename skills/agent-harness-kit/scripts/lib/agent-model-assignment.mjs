@@ -36,12 +36,12 @@ export function normalizeAvailableModels(value, label = 'available_models') {
   return [...new Set(models)].sort((left, right) => left.localeCompare(right));
 }
 
-function normalizeAgentAssignments(value, { allowUnlistedModels, availableModels }) {
+function normalizeAgentAssignments(value, { agentRoles, allowUnlistedModels, availableModels }) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('agent_model_assignment.agents must be a JSON object.');
 
   const assignments = {};
   for (const [agent, model] of Object.entries(value)) {
-    if (!BASE_OPENCODE_AGENT_ROLES.includes(agent)) throw new Error(`agent_model_assignment.agents contains an unsupported agent: ${agent}`);
+    if (!agentRoles.includes(agent)) throw new Error(`agent_model_assignment.agents contains an unsupported agent: ${agent}`);
     const normalizedModel = normalizeString(model, `agent_model_assignment.agents.${agent}`);
     if (!isValidModelId(normalizedModel)) {
       throw new Error(`agent_model_assignment.agents.${agent} must use provider/model-id format with no whitespace.`);
@@ -55,7 +55,7 @@ function normalizeAgentAssignments(value, { allowUnlistedModels, availableModels
   return Object.fromEntries(Object.entries(assignments).sort(([left], [right]) => left.localeCompare(right)));
 }
 
-export function normalizeAgentModelAssignment(value, { provider }) {
+export function normalizeAgentModelAssignment(value, { agentRoles = BASE_OPENCODE_AGENT_ROLES, provider }) {
   if (value === undefined) return null;
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('agent_model_assignment must be a JSON object.');
 
@@ -75,7 +75,7 @@ export function normalizeAgentModelAssignment(value, { provider }) {
 
   const availableModels = normalizeAvailableModels(value.available_models);
   const allowUnlistedModels = value.allow_unlisted_models === true;
-  const agents = normalizeAgentAssignments(value.agents ?? {}, { allowUnlistedModels, availableModels });
+  const agents = normalizeAgentAssignments(value.agents ?? {}, { agentRoles, allowUnlistedModels, availableModels });
 
   return { agents, approved: true, profile, provider: assignmentProvider, source };
 }
