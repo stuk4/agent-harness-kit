@@ -22,6 +22,7 @@ jobs:
       - name: Syntax check package scripts
         run: >-
           node --check skills/agent-harness-kit/scripts/apply-harness.mjs &&
+          node --check skills/agent-harness-kit/scripts/install-harness.mjs &&
           node --check skills/agent-harness-kit/scripts/inspect-repo.mjs &&
           node --check skills/agent-harness-kit/scripts/plan-install.mjs &&
           node --check skills/agent-harness-kit/scripts/render-templates.mjs &&
@@ -35,6 +36,7 @@ jobs:
           skills/agent-harness-kit/scripts/tests/plan-install.test.mjs
           skills/agent-harness-kit/scripts/tests/render-templates.test.mjs
           skills/agent-harness-kit/scripts/tests/apply-harness.test.mjs
+          skills/agent-harness-kit/scripts/tests/install-harness.test.mjs
           skills/agent-harness-kit/scripts/tests/update-harness.test.mjs
           skills/agent-harness-kit/scripts/tests/validate-harness.test.mjs
           skills/agent-harness-kit/scripts/tests/fixtures-acceptance.test.mjs

@@ -13,6 +13,7 @@ const cliPath = fileURLToPath(new URL('../validate-skill-package.mjs', import.me
 const REQUIRED_SCRIPTS = [
   'scripts/apply-harness.mjs',
   'scripts/discover-models.mjs',
+  'scripts/install-harness.mjs',
   'scripts/inspect-repo.mjs',
   'scripts/plan-install.mjs',
   'scripts/render-templates.mjs',
@@ -89,6 +90,7 @@ async function createValidPackage(rootPath, options = {}) {
     'SKILL.md': createSkillFrontmatter(options.frontmatter ?? {}),
     'README.md': '# Package\n',
     'templates/base/AGENTS.md.tmpl': '# Agents\n',
+    'schemas/installation-configuration.schema.json': `${JSON.stringify({ type: 'object' }, null, 2)}\n`,
     'schemas/harness-manifest.schema.json': `${JSON.stringify({ type: 'object' }, null, 2)}\n`,
     'references/datoschile-observed-decisions.md': '# Reference\n',
     'fixtures/example/README.md': '# Fixture\n',

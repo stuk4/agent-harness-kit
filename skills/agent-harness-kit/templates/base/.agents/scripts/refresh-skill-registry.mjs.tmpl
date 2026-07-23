@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+
+import { lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+
+const REPOSITORY_ROOT = resolve(process.cwd());
+const REGISTRY_PATH = join(REPOSITORY_ROOT, '.agents', 'skill-registry.md');
+const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const SEARCH_ROOTS = [
+  ...['skills', '.agents/skills', '.opencode/skills'].map((path) => ({ path: join(REPOSITORY_ROOT, path), scope: 'project' })),
+  ...['.agents/skills', '.config/opencode/skills'].map((path) => ({ path: join(homedir(), path), scope: 'user' })),
+];
+
+function parseArguments(argv) {
+  const required = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    if (argv[index] !== '--require') throw new Error(`Unknown argument: ${argv[index]}`);
+    let found = false;
+    while (index + 1 < argv.length && argv[index + 1] !== '--require') {
+      const name = argv[index + 1];
+      if (name.startsWith('--')) throw new Error(`Unknown argument: ${name}`);
+      if (!SKILL_NAME_PATTERN.test(name)) throw new Error(`Invalid required skill name: ${name}`);
+      required.push(name);
+      found = true;
+      index += 1;
+    }
+    if (!found) throw new Error('The --require option needs at least one skill name.');
+  }
+  return [...new Set(required)].sort((left, right) => left.localeCompare(right));
+}
+
+async function kind(path) {
+  try {
+    const stats = await lstat(path);
+    if (stats.isDirectory()) return 'directory';
+    if (stats.isFile()) return 'file';
+    return 'other';
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+async function findSkillFiles(root) {
+  if (await kind(root) !== 'directory') return [];
+  const pending = [root];
+  const files = [];
+  while (pending.length > 0) {
+    const directory = pending.pop();
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) pending.push(path);
+      else if (entry.isFile() && entry.name === 'SKILL.md') files.push(path);
+    }
+  }
+  return files.sort((left, right) => left.localeCompare(right));
+}
+
+function parseFrontmatter(source, path) {
+  const match = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u);
+  if (!match) throw new Error(`Skill frontmatter is missing: ${path}`);
+  const fields = {};
+  for (const line of match[1].split(/\r?\n/u)) {
+    const field = line.match(/^(name|description):\s*(.*)$/u);
+    if (field) fields[field[1]] = field[2].replace(/^['"]|['"]$/gu, '').trim();
+  }
+  if (!SKILL_NAME_PATTERN.test(fields.name ?? '')) throw new Error(`Skill has an invalid name: ${path}`);
+  if (!fields.description) throw new Error(`Skill has no description: ${path}`);
+  return fields;
+}
+
+async function loadEntries() {
+  const entries = [];
+  for (const root of SEARCH_ROOTS) {
+    for (const path of await findSkillFiles(root.path)) {
+      const fields = parseFrontmatter(await readFile(path, 'utf8'), path);
+      entries.push({
+        description: fields.description.replace(/\s+/gu, ' '),
+        name: fields.name,
+        path: root.scope === 'project' ? `./${relative(REPOSITORY_ROOT, path).replaceAll('\\', '/')}` : path,
+        scope: root.scope,
+      });
+    }
+  }
+  const byName = new Map();
+  for (const entry of entries) {
+    const current = byName.get(entry.name);
+    if (!current || (current.scope !== 'project' && entry.scope === 'project')) byName.set(entry.name, entry);
+  }
+  return [...byName.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function cell(value) {
+  return String(value).replaceAll('|', '\\|').replace(/\s+/gu, ' ').trim();
+}
+
+function render(entries) {
+  return `${[
+    '# Skill Registry', '',
+    '<!-- Generated only by .agents/scripts/refresh-skill-registry.mjs. SKILL.md remains authoritative. -->', '',
+    '## Supported Local Locations', '',
+    '- Project: `skills/`, `.agents/skills/`, `.opencode/skills/`',
+    '- User: `~/.agents/skills/`, `~/.config/opencode/skills/`', '',
+    '## Skills', '',
+    '| Skill | Description | Scope | Path |',
+    '| --- | --- | --- | --- |',
+    ...entries.map((entry) => `| \`${cell(entry.name)}\` | ${cell(entry.description)} | ${entry.scope} | \`${cell(entry.path)}\` |`), '',
+    '## Loading Protocol', '',
+    'Load only the exact `SKILL.md` path whose registry name matches the required skill. If no skill is required, report `Skill resolution: none`.', '',
+  ].join('\n')}`;
+}
+
+async function writeAtomically(contents) {
+  await mkdir(dirname(REGISTRY_PATH), { recursive: true });
+  const temporaryPath = `${REGISTRY_PATH}.tmp-${process.pid}`;
+  try {
+    await writeFile(temporaryPath, contents, 'utf8');
+    await rename(temporaryPath, REGISTRY_PATH);
+  } catch (error) {
+    try { await unlink(temporaryPath); } catch (cleanupError) { if (cleanupError?.code !== 'ENOENT') throw cleanupError; }
+    throw error;
+  }
+}
+
+async function main() {
+  const required = parseArguments(process.argv.slice(2));
+  const entries = await loadEntries();
+  const byName = new Map(entries.map((entry) => [entry.name, entry]));
+  const missing = required.filter((name) => !byName.has(name));
+  if (missing.length > 0) throw new Error(`Missing required skill(s): ${missing.join(', ')}`);
+  await writeAtomically(render(entries));
+  console.log(`Skill registry refreshed: ${entries.length} skill(s)`);
+  for (const name of required) console.log(`${name}\t${byName.get(name).path}`);
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

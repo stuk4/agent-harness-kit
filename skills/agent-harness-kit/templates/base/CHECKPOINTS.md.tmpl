@@ -12,7 +12,10 @@
       `docs/verification.md`.
 - [ ] Manifest ownership exists: `.agent-harness/manifest.json` and
       `.agent-harness/install-report.md`.
-- [ ] `{{lint_command}}` clean and `{{build_command}}` passes.
+- [ ] Every relevant configured command below passes; no not-configured command
+      is required or replaced with a placeholder.
+
+{{configured_command_list}}
 
 ## C2 — State is coherent
 
@@ -34,7 +37,8 @@
 
 - [ ] Tests exist for each module in `src/`.
 - [ ] Tests use temporary directories, not filesystem mocks.
-- [ ] `{{test_command}}` shows ok.
+- [ ] Focused tests or fixture checks exist when the change has observable
+      behavior that can be exercised.
 
 ## C5 — Session closed properly
 

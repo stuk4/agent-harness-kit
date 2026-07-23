@@ -9,6 +9,9 @@ The installable skill package lives under:
 skills/agent-harness-kit/
 ```
 
+The package currently supports OpenCode. Its architecture keeps a boundary for
+future provider adapters, but other providers are not implemented.
+
 ## Install with the verified skills CLI flow
 
 Preferred multi-skill repository install form:

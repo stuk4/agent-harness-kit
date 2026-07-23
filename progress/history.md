@@ -2,6 +2,41 @@
 
 Append new public-safe closeout summaries below this line.
 
+## 2026-07-22 - Feature 22 closed
+
+- Feature: `22 / harden_harness_installation_lifecycle`
+- Outcome: hardened the OpenCode-only harness installation and lifecycle with
+  explicit configuration/model approval, named-agent handoff, stack-neutral
+  rendering, temporary-workspace cleanup, manifest-v2 ownership/migration,
+  persistent reports, registry infrastructure, strict operation outcomes, and
+  complete lifecycle validation.
+- Validation: 98 package tests passed; package validators, registry refresh,
+  JSON parsing, syntax checks, and whitespace checks passed.
+- Review: `APPROVED`
+- Steward: `UPDATED`
+
+## 2026-07-21 - Feature 21 closed
+
+- Feature: `21 / update_public_install_coordinate`
+- Outcome: updated public installation guidance to use
+  `https://github.com/stuk4/agent-harness-kit`; branch
+  `docs/update-public-install-coordinate` was pushed and PR #1 opened to
+  `dev` without merging.
+- Validation: package validators, exact install-command checks, and safety
+  scans passed.
+- Review: `APPROVED`
+- Steward: skipped (no durable documentation impact)
+
+## 2026-07-21 - Feature 20 closed
+
+- Feature: `20 / clean_public_git_history`
+- Outcome: rewrote the repository to one clean `Initial public release`
+  commit; local and origin `main`/`dev` point to it; no tags or additional
+  origin branches remain.
+- Validation: independent Git ref, branch, tag, and reachable-log checks passed.
+- Review: `APPROVED`
+- Steward: skipped (no durable documentation impact)
+
 ## 2026-07-08 - Feature 19 closed
 
 - Feature: `19 / guided_provider_model_assignment`

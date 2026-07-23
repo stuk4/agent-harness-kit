@@ -30,7 +30,8 @@ You may invoke only `explorer`.
 Before assumptions, read:
 
 1. `AGENTS.md`
-2. `SPEC.md`
+2. `SPEC.md` when it exists; otherwise use `feature_list.json` as executable
+   truth and do not invent a product contract because it is absent
 3. `feature_list.json`
 4. `docs/architecture.md`
 5. `docs/conventions.md`
@@ -84,6 +85,17 @@ The implementer may decide only outcome-equivalent internal mechanics,
 such as local helper names, decomposition, and equivalent algorithms.
 Every delegated decision must explain why alternatives cannot change the
 specified outcome.
+
+## OpenCode Session And Maintenance Boundary
+
+Only this named role may create feature entries and linked specs. Reading
+project instructions does not give an external installer that authority.
+Harness installation and maintenance remain external work; never install,
+update, repair, or rewrite harness infrastructure. After OpenCode agent or
+config-time files change, the external actor must stop and tell the user to
+quit and restart OpenCode or begin a fresh session. If named agents are absent
+in the current session, a generic assistant must not perform this workflow as
+fallback.
 
 ## Step 0 - Optional Evidence
 

@@ -12,12 +12,13 @@
     "use_feature_list",
     "generated_by",
     "files",
-    "installed_skills"
+    "installed_skills",
+    "configuration"
   ],
   "properties": {
     "manifest_version": {
       "type": "integer",
-      "minimum": 1
+      "const": 2
     },
     "harness_version": {
       "type": "string",
@@ -42,6 +43,9 @@
       "type": "string",
       "minLength": 1
     },
+    "configuration": {
+      "$ref": "installation-configuration.schema.json"
+    },
     "agent_model_assignment": {
       "type": "object",
       "required": ["provider", "profile", "source", "agents"],
@@ -51,7 +55,7 @@
         "source": { "enum": ["opencode_models", "manual_user"] },
         "agents": {
           "type": "object",
-          "propertyNames": { "enum": ["leader", "spec-builder", "implementer", "reviewer", "explorer", "repository-steward"] },
+          "propertyNames": { "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
           "additionalProperties": { "type": "string", "pattern": "^[^\\s/]+/[^\\s]+$" }
         }
       },
@@ -83,11 +87,15 @@
     "fileEntry": {
       "type": "object",
       "required": [
-        "checksum"
+        "checksum",
+        "ownership"
       ],
       "properties": {
         "checksum": {
           "$ref": "#/$defs/checksum"
+        },
+        "ownership": {
+          "enum": ["managed_static", "seeded_mutable"]
         },
         "template": {
           "type": "string",

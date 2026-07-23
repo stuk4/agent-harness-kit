@@ -23,9 +23,11 @@ const REQUIRED_TOP_LEVEL_ARTIFACTS = [
   { kind: 'directory', path: 'templates' },
 ];
 const REQUIRED_PACKAGE_FILES = [
+  'schemas/installation-configuration.schema.json',
   'schemas/harness-manifest.schema.json',
   'scripts/apply-harness.mjs',
   'scripts/discover-models.mjs',
+  'scripts/install-harness.mjs',
   'scripts/inspect-repo.mjs',
   'scripts/plan-install.mjs',
   'scripts/render-templates.mjs',

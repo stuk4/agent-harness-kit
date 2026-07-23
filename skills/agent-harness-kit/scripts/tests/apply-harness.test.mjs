@@ -15,6 +15,8 @@ import {
   parseOpenCodeConfig,
   validateMinimalOpenCodeLspConfig,
 } from '../lib/opencode-config.mjs';
+import { expectedOwnership, MANAGED_STATIC_PATHS, SEEDED_MUTABLE_PATHS } from '../lib/manifest-ownership.mjs';
+import { buildApprovedConfiguration, writeApprovedConfiguration } from './helpers/approved-configuration.mjs';
 
 const execFileAsync = promisify(execFile);
 const cliPath = fileURLToPath(new URL('../apply-harness.mjs', import.meta.url));
@@ -75,6 +77,15 @@ async function runNodeCli(targetCliPath, args, expectFailure = false) {
   }
 }
 
+async function runApprovedPlan(repoPath, extraArgs = [], overrides = {}) {
+  const config = await writeApprovedConfiguration(repoPath, overrides);
+  try {
+    return await runNodeCli(planCliPath, ['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', ...extraArgs, '--config', config.path, '--json']);
+  } finally {
+    await rm(config.directory, { force: true, recursive: true });
+  }
+}
+
 async function writePlanFile(planDirectoryPath, plan) {
   const planPath = join(planDirectoryPath, 'plan.json');
   await writeFile(planPath, `${JSON.stringify(plan, null, 2)}\n`);
@@ -96,7 +107,7 @@ async function readManifest(repoPath) {
 }
 
 function assertManifestShape(manifest) {
-  assert.equal(manifest.manifest_version, 1);
+  assert.equal(manifest.manifest_version, 2);
   assert.equal(manifest.harness_version, '0.1.0');
   assert.equal(typeof manifest.provider, 'string');
   assert.equal(typeof manifest.repo_type, 'string');
@@ -106,6 +117,8 @@ function assertManifestShape(manifest) {
   assert.deepEqual(Array.isArray(manifest.installed_skills), true);
   assert.deepEqual(Array.isArray(manifest.files), false);
   assert.equal(Object.hasOwn(manifest.files, '.agent-harness/manifest.json'), false);
+  assert.equal(manifest.configuration.approved, true);
+  for (const [path, entry] of Object.entries(manifest.files)) assert.equal(entry.ownership, expectedOwnership(path));
 }
 
 test('manifest schema exists and defines the durable checksum contract', async () => {
@@ -122,11 +135,30 @@ test('manifest schema exists and defines the durable checksum contract', async (
     'generated_by',
     'files',
     'installed_skills',
+    'configuration',
   ]);
+  assert.equal(schema.properties.manifest_version.const, 2);
   assert.equal(schema.properties.files.additionalProperties.$ref, '#/$defs/fileEntry');
   assert.equal(schema.$defs.checksum.pattern, '^sha256:[0-9a-f]{64}$');
   assert.match(schema.properties.files.propertyNames.pattern, /manifest\\\.json/);
   assert.equal(schema.$defs.fileEntry.anyOf.length, 2);
+  assert.deepEqual(schema.$defs.fileEntry.properties.ownership.enum, ['managed_static', 'seeded_mutable']);
+  assert.deepEqual(MANAGED_STATIC_PATHS, [
+    'AGENTS.md',
+    '.agents/scripts/refresh-skill-registry.mjs',
+    'progress/archive/.gitkeep',
+    '.agent-harness/install-report.md',
+  ]);
+  assert.deepEqual(SEEDED_MUTABLE_PATHS, [
+    'feature_list.json',
+    'CHECKPOINTS.md',
+    'docs/architecture.md',
+    'docs/conventions.md',
+    'docs/verification.md',
+    'progress/current.md',
+    'progress/history.md',
+    '.agents/skill-registry.md',
+  ]);
 });
 
 test('dry-run is deterministic and does not mutate the repository', async (t) => {
@@ -181,6 +213,28 @@ test('dry-run is deterministic and does not mutate the repository', async (t) =>
   assert.deepEqual(report.summary, { applied: 0, blocked: 0, skipped: 3, would_apply: 2 });
 });
 
+test('apply CLI rejects a blocked draft plan before target mutation', async (t) => {
+  const repoPath = await mkdtemp(join(tmpdir(), 'apply-blocked-plan-repo-'));
+  const renderedPath = await mkdtemp(join(tmpdir(), 'apply-blocked-plan-rendered-'));
+  const planDirectoryPath = await mkdtemp(join(tmpdir(), 'apply-blocked-plan-plan-'));
+  t.after(() => Promise.all([
+    rm(repoPath, { force: true, recursive: true }),
+    rm(renderedPath, { force: true, recursive: true }),
+    rm(planDirectoryPath, { force: true, recursive: true }),
+  ]));
+  const planPath = await writePlanFile(planDirectoryPath, {
+    actions: [],
+    mode: 'install',
+    pending_decisions: ['model_policy'],
+    plan_status: 'blocked',
+  });
+  const before = await snapshotTree(repoPath);
+  const result = await runCli(['--repo', repoPath, '--plan', planPath, '--rendered', renderedPath, '--mode', 'dry-run', '--json'], true);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /Blocked plans cannot be applied/);
+  assert.deepEqual(await snapshotTree(repoPath), before);
+});
+
 test('apply writes safe create bytes exactly', async (t) => {
   const repoPath = await mkdtemp(join(tmpdir(), 'apply-create-repo-'));
   const renderedPath = await mkdtemp(join(tmpdir(), 'apply-create-rendered-'));
@@ -231,7 +285,7 @@ test('apply writes a deterministic manifest with exact target-byte checksums and
   async function runInstallCycle(label) {
     const planPath = join(tempRootPath, `${label}-plan.json`);
     const renderedPath = join(tempRootPath, `${label}-rendered`);
-    const planResult = await runNodeCli(planCliPath, ['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', '--json']);
+    const planResult = await runApprovedPlan(repoPath);
     await writeFile(planPath, planResult.stdout);
     const renderResult = await runNodeCli(renderCliPath, ['--repo', repoPath, '--plan', planPath, '--out', renderedPath, '--json']);
     const applyResult = await runCli(['--repo', repoPath, '--plan', planPath, '--rendered', renderedPath, '--mode', 'apply', '--json']);
@@ -246,16 +300,18 @@ test('apply writes a deterministic manifest with exact target-byte checksums and
   const firstManifest = await readManifest(repoPath);
   const firstManifestText = await readFile(join(repoPath, '.agent-harness/manifest.json'), 'utf8');
 
-  assert.equal(firstCycle.plan.summary.create, 16);
+  assert.equal(firstCycle.plan.summary.create, 19);
   assert.equal(firstCycle.render.not_rendered.some((entry) => entry.path === '.agent-harness/manifest.json'), true);
   assert.equal(firstCycle.applyReport.manifest.written, true);
   assertManifestShape(firstManifest);
   assert.deepEqual(firstManifest.installed_skills, []);
-  assert.equal(Object.keys(firstManifest.files).length, 14);
+  assert.equal(Object.keys(firstManifest.files).length, 17);
   assert.equal(Object.hasOwn(firstManifest.files, 'feature_list.json'), true);
   assert.equal(Object.hasOwn(firstManifest.files, 'CHECKPOINTS.md'), true);
   assert.equal(Object.hasOwn(firstManifest.files, '.opencode/agents/leader.md'), true);
   assert.equal(Object.hasOwn(firstManifest.files, '.opencode/agents/repository-steward.md'), true);
+  assert.equal(Object.hasOwn(firstManifest.files, '.agents/scripts/refresh-skill-registry.mjs'), true);
+  assert.equal(Object.hasOwn(firstManifest.files, '.agents/skill-registry.md'), true);
   assert.equal(await pathExists(join(repoPath, '.agent-harness/install-report.md')), false);
   for (const [relativePath, entry] of Object.entries(firstManifest.files)) {
     assert.equal(entry.checksum, sha256(await readFile(join(repoPath, relativePath))));
@@ -266,7 +322,8 @@ test('apply writes a deterministic manifest with exact target-byte checksums and
   const secondManifest = await readManifest(repoPath);
   const secondManifestText = await readFile(join(repoPath, '.agent-harness/manifest.json'), 'utf8');
 
-  assert.equal(secondCycle.plan.summary.update >= 14, true);
+  assert.equal(secondCycle.plan.summary.update > 0, true);
+  assert.equal(secondCycle.plan.actions.some((action) => action.ownership === 'seeded_mutable' && action.type === 'skip'), true);
   assert.equal(secondCycle.applyReport.manifest.written, true);
   assert.deepEqual(secondManifest, firstManifest);
   assert.equal(secondManifestText, firstManifestText);
@@ -292,13 +349,18 @@ test('apply records approved agent model assignments in the manifest and report'
     approved: true,
     agents: {
       explorer: 'openai/gpt-5-mini',
+      implementer: 'openai/gpt-5',
       leader: 'openai/gpt-5',
+      'repository-steward': 'openai/gpt-5-mini',
+      reviewer: 'openai/gpt-5-mini',
+      'spec-builder': 'openai/gpt-5',
     },
   }, null, 2)}\n`);
 
   const planPath = join(tempRootPath, 'plan.json');
   const renderedPath = join(tempRootPath, 'rendered');
-  await writeFile(planPath, (await runNodeCli(planCliPath, ['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', '--agent-model-assignment', assignmentPath, '--json'])).stdout);
+  const assignment = JSON.parse(await readFile(assignmentPath, 'utf8'));
+  await writeFile(planPath, (await runApprovedPlan(repoPath, [], { model_policy: { ...assignment, mode: 'per_agent' } })).stdout);
   await runNodeCli(renderCliPath, ['--repo', repoPath, '--plan', planPath, '--out', renderedPath, '--json']);
   const applyResult = await runCli(['--repo', repoPath, '--plan', planPath, '--rendered', renderedPath, '--mode', 'apply', '--json']);
   const applyReport = JSON.parse(applyResult.stdout);
@@ -309,7 +371,11 @@ test('apply records approved agent model assignments in the manifest and report'
   assert.deepEqual(manifest.agent_model_assignment, {
     agents: {
       explorer: 'openai/gpt-5-mini',
+      implementer: 'openai/gpt-5',
       leader: 'openai/gpt-5',
+      'repository-steward': 'openai/gpt-5-mini',
+      reviewer: 'openai/gpt-5-mini',
+      'spec-builder': 'openai/gpt-5',
     },
     profile: 'balanced',
     provider: 'opencode',
@@ -335,7 +401,7 @@ test('apply records opted-in opencode.json in the manifest with exact bytes and 
   async function runInstallCycle(label) {
     const planPath = join(tempRootPath, `${label}-plan.json`);
     const renderedPath = join(tempRootPath, `${label}-rendered`);
-    const planResult = await runNodeCli(planCliPath, ['--repo', repoPath, '--provider', 'opencode', '--variant', 'auto', '--enable-opencode-lsp', '--json']);
+    const planResult = await runApprovedPlan(repoPath, ['--enable-opencode-lsp']);
     await writeFile(planPath, planResult.stdout);
     const renderResult = await runNodeCli(renderCliPath, ['--repo', repoPath, '--plan', planPath, '--out', renderedPath, '--json']);
     const applyResult = await runCli(['--repo', repoPath, '--plan', planPath, '--rendered', renderedPath, '--mode', 'apply', '--json']);
@@ -382,7 +448,7 @@ test('apply can record installed-skill metadata conservatively without rewriting
 
   await writeRepoEntries(repoPath, {
     '.agent-harness/manifest.json': `${JSON.stringify({
-      manifest_version: 1,
+      manifest_version: 2,
       harness_version: '0.1.0',
       provider: 'opencode',
       repo_type: 'backend',
@@ -400,6 +466,7 @@ test('apply can record installed-skill metadata conservatively without rewriting
     variant: 'auto',
     use_feature_list: true,
     installed_skills: ['alpha-skill'],
+    configuration: await buildApprovedConfiguration(repoPath),
     actions: [],
   });
 
@@ -565,7 +632,7 @@ test('apply records only successful files and preserves blocked managed manifest
   const createdBytes = Buffer.from([0x61, 0x00, 0xff, 0x0a]);
   await writeRepoEntries(repoPath, {
     '.agent-harness/manifest.json': JSON.stringify({
-      manifest_version: 1,
+      manifest_version: 2,
       harness_version: '0.1.0',
       provider: 'opencode',
       repo_type: 'generic',
@@ -573,10 +640,11 @@ test('apply records only successful files and preserves blocked managed manifest
       use_feature_list: true,
       generated_by: 'skill-create-harness',
       files: {
-        'keep.txt': { template: 'templates/base/CHECKPOINTS.md.tmpl', checksum: sha256(keepBytes) },
-        'managed.txt': { template: 'templates/base/AGENTS.md.tmpl', checksum: sha256(managedOriginal) },
+        'keep.txt': { ownership: 'managed_static', template: 'templates/base/CHECKPOINTS.md.tmpl', checksum: sha256(keepBytes) },
+        'managed.txt': { ownership: 'managed_static', template: 'templates/base/AGENTS.md.tmpl', checksum: sha256(managedOriginal) },
       },
       installed_skills: [],
+      configuration: await buildApprovedConfiguration(repoPath),
     }, null, 2),
     'conflict.txt': 'leave conflict\n',
     'keep.txt': keepBytes,
@@ -593,6 +661,7 @@ test('apply records only successful files and preserves blocked managed manifest
     repo_type: 'generic',
     variant: 'auto',
     use_feature_list: true,
+    configuration: await buildApprovedConfiguration(repoPath),
     actions: [
       { type: 'conflict', path: 'conflict.txt', reason: 'exists_unmanaged' },
       { type: 'create', path: '.agent-harness/install-report.md', generator: 'install-report' },

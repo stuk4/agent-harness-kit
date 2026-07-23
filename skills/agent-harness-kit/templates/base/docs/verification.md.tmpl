@@ -1,169 +1,28 @@
-# Verification — How To Prove A Change Works
-
-The standard is simple: do not say a change works unless the repository can
-demonstrate it.
+# Verification — {{project_name}}
 
 ## Core Rule
 
-Every change should finish with the narrowest checks that can realistically
-disprove it. For this project, verification should rely on the existing tool
-chain instead of ad hoc manual claims.
+Run the narrowest configured checks that can realistically disprove the
+change. Never claim a command ran when it is not configured, and never invent
+a replacement command.
 
-## Primary Commands
+## Approved Command States
 
-### Build
+{{command_catalog}}
 
-```bash
-{{build_command}}
-```
+## Repository-Variant Guidance
 
-Use this for any change that affects modules, handlers, services, mappers,
-models, commands, shared configuration, or any code that participates in the
-application bundle.
+{{verification_variant_guidance}}
 
-### Lint
+## Selecting Checks
 
-```bash
-{{lint_command}}
-```
+- Require only commands whose state is `configured` above.
+- Add focused tests or fixture checks for observable behavior when practical.
+- Use disposable targets for tests that write files.
+- Report the exact command, exit result, and any check that could not run.
+- Do not treat a broad check as proof of behavior it does not exercise.
 
-Use this when the change touches application code, decorators, modules,
-guards, interceptors, pipes, or anything that could violate lint rules or
-repo conventions.
+## Closeout
 
-### Type check
-
-> **Unknown — to be filled from repository evidence or user input:**
-> - What is the type-check command for this project?
-
-### Tests
-
-```bash
-{{test_command}}
-```
-
-Use this when coverage exists (or is added) for services, mappers, commands,
-guards, or background flows.
-
-### Process boot
-
-> **Unknown — to be filled from repository evidence or user input:**
-> - What is the dev/start command for this project?
-
-## Minimum Verification By Change Type
-
-### Handlers and guards
-
-- Run `{{lint_command}}`.
-- Run type check when available.
-- Run `{{test_command}}` when coverage exists.
-- Confirm every public endpoint carries the appropriate guard and every
-  admin endpoint carries the correct guard. See `docs/architecture.md`.
-
-### Services and query services
-
-- Run `{{test_command}}`.
-- Run type check when contracts or transformations change.
-- Validate inputs and outputs directly; do not rely only on broad smoke
-  assertions.
-
-### Mappers and pure utilities
-
-- Run `{{test_command}}`.
-- Test the exact transformation. Keep tests small and deterministic.
-- Mappers must be pure: no hidden HTTP calls, no caching, no side effects.
-
-### External clients (`src/clients/`)
-
-- Run `{{test_command}}` with the network boundary mocked.
-- Run type check when raw or normalized interfaces change.
-- Verify the mapper exists and keeps raw types separated from normalized
-  ones (repo rule).
-
-### Background commands
-
-- Run the command against a local environment when it performs data
-  ingestion.
-- Verify the command is idempotent: running it twice must not duplicate rows
-  (see checkpointing).
-- Confirm the command is wired into the bootstrap flow when applicable.
-
-### Schedulers
-
-- Run `{{build_command}}` and dev start to confirm the scheduler registers
-  without name collisions.
-- Check `docs/architecture.md` (scheduler registry section) before adding a
-  new scheduler.
-- Make sure the scheduler uses an explicit name so it can be managed.
-
-### Models and schema changes
-
-- Run `{{build_command}}`.
-- Run type check.
-- Boot the app against the local environment and verify schema changes apply
-  without errors.
-- If the change affects a fact or dimension table, validate that relations
-  (foreign keys, indexes) end up as expected.
-
-### Auth, root modules, and shared configuration
-
-- Run `{{test_command}}` when coverage exists.
-- Run `{{lint_command}}`.
-- Run type check.
-- Run `{{build_command}}`.
-- Run dev start to confirm boot (env validation and the data connection only
-  exercise at runtime).
-
-These areas are integration-heavy and can fail at compile or boot time even
-when isolated unit tests look healthy.
-
-## Test Expectations
-
-### Handlers
-
-- Test through the project's testing module.
-- Mock the injected service and assert handler inputs/outputs.
-- Validate the correct guard when applicable.
-
-### Services
-
-- Mock the network boundary or the data access layer, not the function under
-  test.
-- Verify query inputs and the shape of the output.
-- For incremental ingestion services, validate the interaction with
-  checkpointing.
-
-### Mappers and pure utilities
-
-- Test the exact transformation against representative raw payloads.
-- Keep tests deterministic and IO-free.
-
-### Background commands
-
-- Test orchestration logic with mocked dependencies.
-- For ingestion flows, cover at minimum: clean run, run with prior
-  checkpoint, and partial-error handling.
-
-## Anti-Patterns
-
-- Do not treat a manual curl as the only proof.
-- Do not merge auth, guard, or root module changes without at least
-  `{{build_command}}`.
-- Do not skip verification because the change "looks small".
-- Do not mock so much that the real unit is no longer being exercised.
-- Do not disable schema sync to avoid diagnosing a schema error; fix the
-  model or relation.
-
-## Suggested Closeout Order
-
-1. Run the narrowest relevant tests first.
-2. Run `{{lint_command}}` when style or framework rules are in scope.
-3. Run type check when contracts or shared types are touched.
-4. Run `{{build_command}}` for changes that affect module composition.
-5. Run dev start for changes that affect boot, schedulers, envs, or schema.
-
-## Done Means Verified
-
+Summarize configured checks run, focused evidence, failures, and residual risk.
 A change is ready only when its verification matches its risk surface.
-Small changes do not need every command every time, but they do need a real,
-defensible check.

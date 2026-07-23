@@ -1,12 +1,15 @@
 ---
 name: agent-harness-kit
-description: Install, inspect, validate, and safely update repository agent harnesses. Use when the user asks to set up or maintain a multi-provider harness with manifest and checksum safety.
+description: Install, inspect, validate, and safely update OpenCode repository agent harnesses with explicit decisions, handoff, manifest, and checksum safety.
 ---
 
 # agent-harness-kit
 
 Use this skill when a repository needs the reusable agent harness installed,
 planned, validated, or safely updated.
+
+Currently supports OpenCode. The architecture preserves a boundary for future
+provider adapters, but other providers are not implemented.
 
 ## What it does
 
@@ -22,43 +25,51 @@ planned, validated, or safely updated.
 ## Safety rules
 
 - Inspect and plan before writing to a target repository.
-- Run `apply-harness` in `--mode dry-run` before `--mode apply`.
+- Run `install-harness` in `--mode dry-run` and show its result before a
+  separate `--mode apply` invocation.
 - Never overwrite unmanaged target files.
 - Never overwrite user-modified managed files when current bytes no longer
   match the manifest checksum.
 - Keep provider-native artifacts opt-in and provider-scoped.
+- Treat detected values as proposals until the user explicitly approves the
+  complete installation configuration and model policy.
 
 ## Local workflow
 
-1. Inspect the target repo:
+1. Inspect the target repo and optionally discover OpenCode models:
 
    ```bash
    node scripts/inspect-repo.mjs --repo .
    ```
 
-2. Plan an install:
+2. Create an approved configuration following
+   `schemas/installation-configuration.schema.json`, then run the standard
+   orchestrated dry-run and separate apply:
 
    ```bash
-   node scripts/plan-install.mjs --repo . --provider opencode --variant auto --out .agent-harness/plan.json
+   node scripts/install-harness.mjs --repo . --config /temporary/user-owned/approved-config.json --mode dry-run --json
+   node scripts/install-harness.mjs --repo . --config /temporary/user-owned/approved-config.json --mode apply --json
    ```
 
-   Optional OpenCode model discovery before planning:
+   Optional OpenCode model discovery before installation:
 
    ```bash
    node scripts/discover-models.mjs --repo . --provider opencode --json
    ```
 
-3. Render planned files:
+3. For advanced standalone inspection only, plan and render to explicitly
+   user-owned paths:
 
    ```bash
-   node scripts/render-templates.mjs --repo . --plan .agent-harness/plan.json --out .agent-harness/rendered
+   node scripts/render-templates.mjs --repo . --plan /temporary/user-owned/plan.json --out /temporary/user-owned/rendered
    ```
 
-4. Dry-run then apply only after review:
+4. Low-level apply remains available for advanced callers that own those
+   standalone intermediates:
 
    ```bash
-   node scripts/apply-harness.mjs --repo . --plan .agent-harness/plan.json --rendered .agent-harness/rendered --mode dry-run
-   node scripts/apply-harness.mjs --repo . --plan .agent-harness/plan.json --rendered .agent-harness/rendered --mode apply
+   node scripts/apply-harness.mjs --repo . --plan /temporary/user-owned/plan.json --rendered /temporary/user-owned/rendered --mode dry-run
+   node scripts/apply-harness.mjs --repo . --plan /temporary/user-owned/plan.json --rendered /temporary/user-owned/rendered --mode apply
    ```
 
 5. Update an installed harness conservatively:
@@ -73,6 +84,31 @@ planned, validated, or safely updated.
    node scripts/validate-harness.mjs --repo .
    node scripts/validate-skill-package.mjs
    ```
+
+Direct `plan-install --out` and `render-templates --out` paths are advanced,
+user-owned standalone outputs. They are not installed-harness files and are
+not automatically cleaned; keep them outside the target and remove them when
+finished. The standard lifecycle contract uses an owned system-temporary
+workspace through `install-harness.mjs`; low-level standalone commands do not provide the cleanup themselves.
+
+## External maintenance boundary
+
+This skill's caller owns harness inspection, approved configuration collection,
+OpenCode model discovery, planning, rendering, dry-run, conservative apply,
+update, explicit missing-seed repair, validation, reporting, and handoff only.
+Initial install may seed lifecycle files listed in the approved plan.
+
+After maintenance, stop before editing `feature_list.json`, `docs/specs/*`,
+`progress/*`, feature status, implementation/stewardship/review reports, or
+closeout state. Reading generated `AGENTS.md` does not make the caller a
+project-lifecycle agent. Direct new feature work to `spec-builder` and existing
+pending work to `leader`; do not invoke or impersonate either during
+maintenance. Installed named agents must not maintain their own harness.
+
+If OpenCode agent or config-time files changed, tell the user to quit and
+restart OpenCode or begin a fresh session. The external session must not
+continue into feature work, and a generic assistant must not substitute for
+named agents that are unavailable before restart.
 
 ## Install this skill
 

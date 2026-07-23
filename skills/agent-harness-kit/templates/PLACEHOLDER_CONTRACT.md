@@ -17,9 +17,11 @@ The minimum required placeholders for representative rendering are:
 - `{{repo_type}}`
 - `{{ai_provider}}`
 - `{{package_manager}}`
-- `{{lint_command}}`
-- `{{build_command}}`
-- `{{test_command}}`
+- `{{command_catalog}}`
+- `{{configured_command_list}}`
+- `{{architecture_variant_guidance}}`
+- `{{conventions_variant_guidance}}`
+- `{{verification_variant_guidance}}`
 
 ## Optional Placeholders
 
@@ -39,3 +41,4 @@ documented and resolved in representative renders.
 - Missing repository evidence must be represented as explicit unknowns or questions, not invented facts.
 - New-harness renders must always include `feature_list.json` and `CHECKPOINTS.md`; retained compatibility inputs must not disable that flow.
 - Provider-specific content must be absent from base templates so future provider selection cannot accidentally install the wrong provider files.
+- Command placeholders are derived only from the approved command-state objects. Not-configured commands render as prose, never shell code.

@@ -56,8 +56,10 @@ skill-specific instructions without verified local evidence.
 
 ## Search Strategy
 
-1. Read the exact relevant contract in `SPEC.md`, durable docs, schemas,
-   templates, scripts, fixtures, or the active feature spec.
+1. Read the exact relevant contract in durable docs, schemas, templates,
+   scripts, fixtures, or the active feature spec. Read `SPEC.md` when it
+   exists; when absent, use `feature_list.json` and the linked spec without
+   inventing a product contract.
 2. Use OpenCode LSP only as optional navigation evidence when the docs
    above have been verified.
 3. Use available path/text search to locate related artifacts.
@@ -69,6 +71,10 @@ skill-specific instructions without verified local evidence.
 
 Use `edit` only when the caller requests a report under `progress/`.
 Never edit product files, docs, agents, features, or operational state.
+Never install, update, repair, or rewrite harness infrastructure. If OpenCode
+agent or config-time files changed, the external actor must stop and tell the
+user to quit and restart OpenCode or begin a fresh session; no generic
+assistant may substitute for an unavailable named agent.
 
 Report:
 
