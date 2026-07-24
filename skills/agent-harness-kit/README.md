@@ -46,6 +46,30 @@ owned system-temporary workspace, and persists only the coherent manifest and
 incomplete optional actions; it cannot bypass a required conflict, unresolved
 decision, unsafe write, or invalid validation result.
 
+### Optional assisted architecture guidance
+
+The external maintenance actor normally collects the basic Feature 24
+architecture context directly. It may offer assisted guidance only when the
+user asks for architecture help or cannot provide that context directly. The
+assisted exchange is conversational and transient; deterministic package
+scripts do not generate architecture alternatives or recommendations.
+
+Before offering exactly two or three named alternatives, the actor covers
+product intent, expected scale, team ownership, deployment, integrations, and
+material constraints, accepting explicit unknowns. Every alternative includes
+structure, advantages, disadvantages, risks, and unresolved assumptions. One
+may be identified as an advisory recommendation, but it is not selected or
+approved automatically.
+
+The user may choose the recommendation or another alternative, request a
+revision, provide a custom outcome, or defer unresolved details. The actor then
+shows the complete final normalized Feature 24 `architecture_context` and asks
+for explicit approval before planning. Only that existing schema-version-1
+context may persist. Alternatives, recommendations, rejected choices, raw
+conversation, research, credentials, and internal reasoning remain out of
+configurations, plans, rendered files, manifests, and reports. Unknown details
+remain in `unknowns`, and the flow adds no target-application mutation authority.
+
 ### Post-install conversational guide
 
 `SKILL.md` owns the mandatory literal quick-guide response template. The
@@ -63,6 +87,41 @@ external actor explicitly hands off and stops without invoking, impersonating,
 or substituting for an installed named agent.
 
 ### Discover OpenCode models
+
+Before configuration approval, present the two existing schema-version-1
+policies: explicit `provider_default`, which omits `model:` entirely from every
+generated OpenCode agent, or `per_agent`, which requires an approved exact map
+for `leader`, `spec-builder`, `implementer`, `reviewer`, `explorer`, and
+`repository-steward`. Per-agent uses only the existing `economy`, `balanced`,
+`smart`, or `max_performance` profile and `opencode_models` or `manual_user`
+source. Show the complete inventory and exact map before approval; do not
+anticipate unsupported specialized agents.
+
+Discovery is optional and read-only. If unavailable or unparseable, use
+user-supplied IDs or request explicit provider default without target mutation
+or installation blockage.
+
+Optional guided recommendation is a separate conversational path and starts
+only when the user asks for help choosing OpenCode models. The actor first asks
+for quality, latency, and cost priorities, accepting `unknown` or `no
+preference`. It may propose only an existing `economy`, `balanced`, `smart`, or
+`max_performance` profile. Discovery proves current identifier availability
+only, not relative quality, speed, cost, or role fit.
+
+When current public documentation is used, the transient exchange distinguishes
+verified facts, evidence limitations, and advisory judgement. A complete
+proposal shows every current generated agent, its exact suggested model, and a
+concise fit explanation. The user may request revisions; each revision is shown
+completely before explicit approval of the existing schema-version-1 profile,
+source, and `per_agent` map. If evidence is insufficient, the actor states that
+a reliable recommendation is unavailable and offers manual assignment or
+explicit `provider_default` instead.
+
+Priorities, research, URLs, dates, comparisons, explanations, rejected
+proposals, and reasoning remain transient. Deterministic scripts do no research,
+classification, recommendation, benchmarking, or new network calls. No schema,
+manifest, report, generated-agent, profile, temperature, ownership, checksum,
+update, conflict, dry-run, status, exit-code, reload, or handoff contract changes.
 
 ```bash
 node scripts/discover-models.mjs --repo /path/to/repo --provider opencode --json

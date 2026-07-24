@@ -29,6 +29,14 @@ export async function buildApprovedConfiguration(repoPath, overrides = {}) {
     package_manager: inspection.package_manager,
     commands,
     model_policy: { approved: true, mode: 'provider_default', provider: 'opencode' },
+    architecture_context: {
+      approved: true,
+      summary: 'The approved context remains evidence-bounded.',
+      observed_structure: [],
+      approved_decisions: [],
+      constraints: [],
+      unknowns: ['Application architecture is not yet documented.'],
+    },
     ...overrides,
   };
 }

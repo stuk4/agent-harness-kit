@@ -74,7 +74,7 @@ resources.
 
 ```text
 inspect target repository
--> resolve explicit approved configuration and model policy
+-> resolve explicit approved configuration, architecture context, and model policy
 -> plan deterministic actions
 -> render candidate files
 -> dry-run the standard flow first
@@ -93,6 +93,31 @@ renders, and intermediate validation inputs; the workspace stays outside
 the target repository and must be cleaned on complete, partial, failed,
 and thrown-error paths. Explicit standalone plan/render outputs remain
 user-owned instead of becoming required installed artifacts.
+
+## Architecture Context Boundary
+
+- New installation and replacement configuration keep
+  `schema_version: 1` and require one approved `architecture_context`
+  before planning can become ready.
+- The approved context contains a summary plus ordered
+  `observed_structure`, `approved_decisions`, `constraints`, and
+  `unknowns` lists. Explicit unknowns are valid; scripts must not invent
+  missing architecture answers.
+- Scripts do not infer architecture approval from repository type,
+  directory names, existing docs, or model policy, and do not introduce
+  architecture evidence collection, architecture modes, or recommendation
+  behavior.
+- The approved context seeds `docs/architecture.md`, persists only as
+  bounded approved configuration data, and may be summarized in the
+  install report. It does not authorize target application-code
+  creation, movement, deletion, or refactor.
+- Seeded architecture output must keep observed facts distinct from
+  approved intended decisions, keep empty sections neutral, and avoid
+  claiming that intended structure is already implemented.
+- Legacy installed version-1 configuration without
+  `architecture_context` remains readable for update without replacement.
+  Normal update still preserves existing unmanaged or seeded-mutable
+  `docs/architecture.md` bytes under the current ownership rules.
 
 ## Maintenance And Lifecycle Boundary
 

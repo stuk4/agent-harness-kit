@@ -350,7 +350,7 @@ function resolveModelAssignmentStatus({ agentModelAssignment, modelDiscovery }) 
   return 'not_requested';
 }
 
-export async function createInstallPlan({ configuration: rawConfiguration = null, enableOpencodeLsp = false, modelDiscovery = null, provider = SUPPORTED_PROVIDER, repoPath, variant = SUPPORTED_VARIANT }) {
+export async function createInstallPlan({ allowLegacyArchitectureContext = false, configuration: rawConfiguration = null, enableOpencodeLsp = false, modelDiscovery = null, provider = SUPPORTED_PROVIDER, repoPath, variant = SUPPORTED_VARIANT }) {
   if (provider !== SUPPORTED_PROVIDER) {
     throw new Error(`Unsupported provider: ${provider}. Supported providers: ${SUPPORTED_PROVIDER}`);
   }
@@ -369,9 +369,23 @@ export async function createInstallPlan({ configuration: rawConfiguration = null
       model_policy: { ...rawConfiguration.model_policy, available_models: modelDiscovery.models },
     }
     : (rawConfiguration ?? {});
-  const normalized = normalizeInstallationConfiguration(configurationCandidate, { generatedAgents });
   const detected = detectedConfigurationProposals(inspection);
-
+  let normalized;
+  try {
+    normalized = normalizeInstallationConfiguration(configurationCandidate, { generatedAgents });
+  } catch (error) {
+    if (!error.message.startsWith('architecture_context')) throw error;
+    return {
+      actions: [], detected, generated_agents: generatedAgents, mode: 'install',
+      pending_decisions: [error.message], plan_status: 'blocked', provider,
+      summary: summarizeActions([]), unknowns: [], variant, warnings: sortStrings(warnings),
+    };
+  }
+  if (!allowLegacyArchitectureContext && normalized.ready && !normalized.configuration.architecture_context) {
+    normalized.configuration = null;
+    normalized.pending_decisions = ['architecture_context'];
+    normalized.ready = false;
+  }
   if (!normalized.ready) {
     return {
       actions: [],
@@ -407,6 +421,7 @@ export async function createInstallPlan({ configuration: rawConfiguration = null
     pending_decisions: [],
     mode: 'install',
     ...(agentModelAssignment ? { agent_model_assignment: agentModelAssignment } : {}),
+    architecture_context_status: configuration.architecture_context ? 'approved' : 'legacy_absent',
     configuration,
     detected,
     generated_agents: generatedAgents,

@@ -60,6 +60,15 @@ function actionRows(actions) {
     : ['| none | none | none | none | none |'];
 }
 
+function architectureDocumentAction(actions) {
+  const entry = actions.find((action) => action.path === 'docs/architecture.md');
+  if (!entry) return 'skipped';
+  if (entry.action === 'create' && entry.outcome === 'applied') return 'created';
+  if (entry.action === 'skip' && entry.outcome === 'accepted') return 'preserved';
+  if (entry.action === 'conflict' || entry.outcome === 'blocked') return 'conflicted';
+  return 'skipped';
+}
+
 function bulletRows(entries, formatter = (entry) => entry) {
   return entries.length > 0 ? entries.map((entry) => `- ${formatter(entry)}`) : ['- none'];
 }
@@ -114,6 +123,17 @@ export function renderInstallReport({ actions, cleanup, conflicts, migration, op
     '',
     `- Mode: ${configuration.model_policy.mode}`,
     ...modelRows(configuration),
+    '',
+    '## Architecture Context',
+    '',
+    `- Configuration schema version: ${configuration.schema_version}`,
+    `- Approved summary: ${markdownCell(configuration.architecture_context?.summary ?? 'legacy context not recorded')}`,
+    `- Observations recorded: ${configuration.architecture_context?.observed_structure.length ? 'yes' : 'no'}`,
+    `- Decisions recorded: ${configuration.architecture_context?.approved_decisions.length ? 'yes' : 'no'}`,
+    `- Constraints recorded: ${configuration.architecture_context?.constraints.length ? 'yes' : 'no'}`,
+    `- Unknowns recorded: ${configuration.architecture_context?.unknowns.length ? 'yes' : 'no'}`,
+    `- docs/architecture.md action: ${architectureDocumentAction(actions)}`,
+    '- Architecture context did not authorize application-code changes.',
     '',
     '## Detection Replacements',
     '',

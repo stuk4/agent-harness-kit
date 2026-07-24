@@ -7,6 +7,7 @@ export const SUPPORTED_PACKAGE_MANAGERS = ['pnpm', 'npm', 'yarn', 'bun', 'none']
 export const COMMAND_NAMES = ['lint', 'build', 'test', 'type_check', 'start'];
 export const COMMAND_STATES = ['configured', 'not_configured'];
 export const MODEL_POLICY_MODES = ['per_agent', 'provider_default'];
+export const ARCHITECTURE_CONTEXT_LISTS = ['observed_structure', 'approved_decisions', 'constraints', 'unknowns'];
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -49,6 +50,31 @@ function normalizeCommand(command, name, pendingDecisions) {
     throw new Error(`${path}.command must be absent when state is not_configured.`);
   }
   return { state: 'not_configured' };
+}
+
+function normalizeArchitectureContext(context, pendingDecisions) {
+  if (context === undefined) return null;
+  if (!isPlainObject(context)) throw new Error('architecture_context must be a JSON object.');
+  rejectExtraKeys(context, ['approved', 'summary', ...ARCHITECTURE_CONTEXT_LISTS], 'architecture_context');
+  if (context.approved !== true) pendingDecisions.push('architecture_context.approved');
+  let summary = null;
+  if (context.summary === undefined) pendingDecisions.push('architecture_context.summary');
+  else summary = requireNonEmptyString(context.summary, 'architecture_context.summary');
+  const lists = {};
+  for (const name of ARCHITECTURE_CONTEXT_LISTS) {
+    const value = context[name];
+    if (value === undefined) {
+      pendingDecisions.push(`architecture_context.${name}`);
+      continue;
+    }
+    if (!Array.isArray(value)) throw new Error(`architecture_context.${name} must be an array.`);
+    lists[name] = value.map((entry, index) => requireNonEmptyString(entry, `architecture_context.${name}[${index}]`));
+  }
+  if (ARCHITECTURE_CONTEXT_LISTS.every((name) => lists[name]?.length === 0)) {
+    throw new Error('architecture_context must contain at least one observation, decision, constraint, or unknown.');
+  }
+  if (pendingDecisions.some((decision) => decision.startsWith('architecture_context.'))) return null;
+  return { approved: true, summary, ...lists };
 }
 
 function normalizeProviderDefaultPolicy(policy, pendingDecisions) {
@@ -145,7 +171,7 @@ function normalizeModelPolicy(policy, generatedAgents, pendingDecisions) {
 
 export function normalizeInstallationConfiguration(value, { generatedAgents }) {
   if (!isPlainObject(value)) throw new Error('Installation configuration must be a JSON object.');
-  rejectExtraKeys(value, ['schema_version', 'approved', 'project_name', 'repo_type', 'ai_provider', 'package_manager', 'commands', 'model_policy'], 'Installation configuration');
+  rejectExtraKeys(value, ['schema_version', 'approved', 'project_name', 'repo_type', 'ai_provider', 'package_manager', 'commands', 'model_policy', 'architecture_context'], 'Installation configuration');
 
   const pendingDecisions = [];
   if (value.schema_version === undefined) pendingDecisions.push('schema_version');
@@ -182,6 +208,7 @@ export function normalizeInstallationConfiguration(value, { generatedAgents }) {
   }
 
   const modelPolicy = normalizeModelPolicy(value.model_policy, generatedAgents, pendingDecisions);
+  const architectureContext = normalizeArchitectureContext(value.architecture_context, pendingDecisions);
   const normalizedPending = sortedUnique(pendingDecisions);
   const configuration = normalizedPending.length === 0
     ? {
@@ -193,6 +220,7 @@ export function normalizeInstallationConfiguration(value, { generatedAgents }) {
       package_manager: value.package_manager,
       commands,
       model_policy: modelPolicy,
+      ...(architectureContext ? { architecture_context: architectureContext } : {}),
     }
     : null;
 

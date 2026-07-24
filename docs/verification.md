@@ -91,8 +91,17 @@ For semantic-navigation guidance changes:
   required, valid JSON, and allows at most one `in_progress` feature.
 - When installation configuration changes, validate representative valid
   and invalid approved-configuration examples, including all five command
-  states and explicit `provider_default` or `per_agent` model-policy
-  shapes.
+  states, explicit `provider_default` or `per_agent` model-policy
+  shapes, and any required approved `architecture_context` shape.
+- For architecture-context changes, validate a representative approved
+  context with populated lists and one with explicit unknowns only.
+- Reject missing or false architecture approval, empty summary, missing
+  required lists, invalid list members, all-empty lists, unknown keys,
+  and unsupported architecture-mode fields before target mutation.
+- Verify new-install and replacement planning block with no executable
+  actions when required architecture context is missing or malformed, and
+  verify legacy installed version-1 configuration can still update
+  without replacement when `architecture_context` is absent.
 - When manifest schema or manifest-writing behavior changes for
   provider-scoped agent model assignment, confirm the stored assignment
   keeps only selected approved values needed for later rendering and
@@ -135,9 +144,14 @@ For semantic-navigation guidance changes:
 - When base harness templates change, compare them against the canonical
   `datoschile-api` harness shape and confirm the result is a faithful
   abstraction rather than a newly invented layout.
+- For `docs/architecture.md` rendering changes, render representative
+  output and confirm approved summary, observed structure, approved
+  decisions, constraints, and unknowns remain distinct.
 - Confirm generic output does not make affirmative backend/frontend/
   framework/persistence/scheduling/ingestion/layout claims without
   evidence.
+- Confirm explicit unknown or empty architecture sections stay neutral and
+  do not invent stack, layout, or application-path claims.
 - Confirm configured commands render exactly, not-configured commands
   render only as non-executable prose, and no rendered file contains
   executable `null`, `undefined`, empty command blocks, or unresolved
@@ -175,11 +189,18 @@ Every update-related feature must verify:
    their current bytes still match the original seed checksum.
 9. Explicit repair recreates only absent recognized seeded-mutable paths
    and rejects existing, unknown, unmanaged, or escaping paths.
+10. Architecture-context features seed a missing `docs/architecture.md`
+    only when creation is safe, preserve unmanaged or seeded-mutable
+    existing docs under current rules, and remain idempotent on repeat.
 
 ## Harness Lifecycle Hardening
 
 - Verify the install plan remains blocked until every required approved
   decision resolves; detection alone never counts as approval.
+- Verify new installation and replacement configuration remain blocked
+  until approved `architecture_context` resolves, while explicit
+  unknown-only context may satisfy the gate without inventing
+  architecture.
 - Verify explicit `provider_default` approval omits `model:` for the
   entire generated OpenCode inventory, while `per_agent` approval covers
   the exact generated inventory.
@@ -189,6 +210,10 @@ Every update-related feature must verify:
 - Verify generated instructions preserve the external-maintenance versus
   named-agent boundary, require named-agent handoff, and require an
   OpenCode restart/fresh session after agent or config-time changes.
+- Verify manifest configuration and install-report output keep only the
+  approved bounded architecture context, summarize the truthful
+  `docs/architecture.md` action, and state that architecture context did
+  not authorize application-code changes.
 - Verify the generated registry refresh script is deterministic,
   `--require` failures leave previous registry bytes unchanged, and the
   script modifies only `.agents/skill-registry.md`.
