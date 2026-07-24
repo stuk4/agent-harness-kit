@@ -45,22 +45,18 @@ const COMMAND_LABELS = {
 
 const VARIANT_GUIDANCE = {
   backend: {
-    architecture: 'The approved classification is backend. Record only observed server entry points, transports, domain boundaries, persistence, external clients, and background processing. Do not claim that any of these exist until repository evidence confirms them.',
     conventions: 'For backend changes, follow observed server-side module, data-access, transport, and background-work patterns. Preserve unknowns and ask before introducing a framework, persistence layer, scheduler, or directory layout.',
     verification: 'For backend changes, select configured checks that cover compilation or type safety, server behavior, persistence boundaries, and process startup when those surfaces are actually changed.',
   },
   frontend: {
-    architecture: 'The approved classification is frontend. Record only observed application entry points, routes, pages, components, state boundaries, styling, accessibility, and browser integration. Do not claim that any of these exist until repository evidence confirms them.',
     conventions: 'For frontend changes, follow observed component, route, state, styling, and accessibility patterns. Preserve unknowns and ask before introducing a framework, state library, design system, or directory layout.',
     verification: 'For frontend changes, select configured checks that cover type safety, component behavior, accessibility, browser behavior, and production builds when those surfaces are actually changed.',
   },
   fullstack: {
-    architecture: 'The approved classification is fullstack. Document backend and frontend observations in separate subsections, including their actual boundary and shared contracts. Do not infer either side from evidence found only on the other side.',
     conventions: 'For fullstack changes, follow the observed conventions on each side independently. Keep server, client, and shared-contract rules distinct, and ask before introducing cross-boundary coupling or a new layout.',
     verification: 'For fullstack changes, select configured checks for each affected side and verify the boundary between them. Evidence for one side does not substitute for checks on the other.',
   },
   generic: {
-    architecture: 'No application architecture is assumed. Describe only repository evidence: existing entry points, directories, boundaries, dependencies, and data flow. Keep unknown areas as questions; do not prescribe a framework-specific or application-specific layout.',
     conventions: 'Follow only conventions evidenced by existing files and approved tooling. Preserve uncertainty and ask before introducing naming, folder, layering, framework, persistence, transport, scheduling, or UI patterns.',
     verification: 'Choose the narrowest configured checks that can disprove the change. Do not assume a runtime, framework, application layer, or test shape that repository evidence has not established.',
   },
@@ -110,6 +106,24 @@ function formatConfiguredCommandList(commands) {
   return configured.map((name) => `- ${COMMAND_LABELS[name]}: \`${commands[name].command}\``).join('\n');
 }
 
+function formatArchitectureContext(context) {
+  if (!context) return [
+    '## Approved Architecture Summary', '', 'Legacy installation: no approved architecture context is recorded.',
+    '', '## Observed Structure', '', 'None recorded.', '', '## Approved Decisions', '', 'None recorded.',
+    '', '## Constraints', '', 'None recorded.', '', '## Unknowns And Follow-Up Questions', '', 'Pending user clarification.',
+  ].join('\n');
+  const section = (heading, values, empty) => [
+    `## ${heading}`, '', ...(values.length ? values.map((value) => `- ${value}`) : [empty]),
+  ];
+  return [
+    '## Approved Architecture Summary', '', context.summary, '',
+    ...section('Observed Structure', context.observed_structure, 'None recorded.'), '',
+    ...section('Approved Decisions', context.approved_decisions, 'None recorded; no intended structure is presented as implemented.'), '',
+    ...section('Constraints', context.constraints, 'None recorded.'), '',
+    ...section('Unknowns And Follow-Up Questions', context.unknowns, 'None recorded.'),
+  ].join('\n');
+}
+
 export function extractPlaceholders(templateText) {
   return [...new Set([...templateText.matchAll(PLACEHOLDER_PATTERN)].map((match) => match[1]))].sort((left, right) => left.localeCompare(right));
 }
@@ -130,7 +144,7 @@ export function buildRenderContext({ inspection, plan, repoPath }) {
   const variant = VARIANT_GUIDANCE[repoType];
   return {
      ai_provider: firstDefined(plan.configuration?.ai_provider, plan.ai_provider, plan.provider),
-     architecture_variant_guidance: variant.architecture,
+     architecture_context_block: formatArchitectureContext(plan.configuration.architecture_context),
      command_catalog: formatCommandCatalog(commands),
      configured_command_list: formatConfiguredCommandList(commands),
      conventions_variant_guidance: variant.conventions,

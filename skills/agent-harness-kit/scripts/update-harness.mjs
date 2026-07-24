@@ -266,6 +266,7 @@ function sanitizePlan(plan) {
     ...(plan.agent_model_assignment ? { agent_model_assignment: { ...plan.agent_model_assignment, agents: { ...plan.agent_model_assignment.agents } } } : {}),
     actions: plan.actions.map((action) => ({ ...action })),
     ...(plan.configuration ? { configuration: plan.configuration } : {}),
+    architecture_context_status: plan.architecture_context_status,
     detected: plan.detected ? { ...plan.detected, commands: { ...plan.detected.commands } } : null,
     generated_agents: [...(plan.generated_agents ?? [])],
     installed_skills: [...(plan.installed_skills ?? [])],
@@ -344,6 +345,7 @@ export async function updateHarness({ addSkills = [], allowPartial = false, conf
     const configuration = replacementConfiguration ?? manifest.configuration;
     if (!configuration) throw new Error('Update requires an explicitly approved model policy; supply --config <approved-config.json>.');
     const installPlan = await createInstallPlan({
+      allowLegacyArchitectureContext: replacementConfiguration === null && !configuration.architecture_context,
       configuration,
       enableOpencodeLsp: manifest.enable_opencode_lsp,
       provider: manifest.provider,

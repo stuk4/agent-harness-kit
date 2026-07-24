@@ -259,6 +259,9 @@ function validatePlan(plan) {
   if (plan.plan_status !== undefined && plan.plan_status !== 'ready') throw new Error(`Unsupported plan_status: ${plan.plan_status}`);
   if (typeof plan.mode !== 'string' || plan.mode.trim() === '') throw new Error('Plan must include a string mode.');
   if (!Array.isArray(plan.actions)) throw new Error('Plan must include an actions array.');
+  if (plan.configuration && !plan.configuration.architecture_context && plan.architecture_context_status !== 'legacy_absent') {
+    throw new Error('Ready plans require approved architecture_context or explicit legacy_absent compatibility status.');
+  }
   if (plan.configuration !== undefined) {
     const normalized = normalizeInstallationConfiguration(plan.configuration, { generatedAgents: plan.generated_agents ?? [] });
     if (!normalized.ready) throw new Error(`Plan configuration has pending decisions: ${normalized.pending_decisions.join(', ')}`);

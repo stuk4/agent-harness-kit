@@ -466,6 +466,26 @@ test('legacy update without approved model policy is blocked until an explicit a
   assert.equal(migrated.configuration.model_policy.approved, true);
 });
 
+test('legacy version-1 configuration without architecture context is reused without rewriting its mutable document', async (t) => {
+  const repoPath = await mkdtemp(join(tmpdir(), 'update-harness-legacy-architecture-'));
+  const tempRoot = await mkdtemp(join(tmpdir(), 'update-harness-legacy-architecture-temp-'));
+  t.after(() => Promise.all([rm(repoPath, { force: true, recursive: true }), rm(tempRoot, { force: true, recursive: true })]));
+  await createManagedHarnessRepo(repoPath, tempRoot);
+  const manifest = await readManifest(repoPath);
+  delete manifest.configuration.architecture_context;
+  await writeFile(join(repoPath, '.agent-harness/manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  const architecturePath = join(repoPath, 'docs/architecture.md');
+  const before = await readFile(architecturePath, 'utf8');
+
+  const result = await runCli(updateCliPath, ['--repo', repoPath, '--mode', 'dry-run', '--json']);
+  const output = JSON.parse(result.stdout);
+  assert.equal(output.status, 'complete');
+  assert.equal(await readFile(architecturePath, 'utf8'), before);
+  const architectureAction = output.plan.actions.find((entry) => entry.path === 'docs/architecture.md');
+  assert.equal(architectureAction.type, 'skip');
+  assert.equal(architectureAction.reason, 'seeded_mutable_preserved');
+});
+
 test('update rejects an unapproved replacement model policy before repository mutation', async (t) => {
   const repoPath = await mkdtemp(join(tmpdir(), 'update-harness-unapproved-replacement-'));
   const tempRoot = await mkdtemp(join(tmpdir(), 'update-harness-unapproved-replacement-temp-'));

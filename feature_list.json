@@ -10,7 +10,7 @@
       "require_tests_to_close": false,
       "valid_status": ["pending", "in_progress", "done", "blocked"]
     },
-    "next_id": 24
+    "next_id": 28
   },
   "features": [
     {
@@ -110,6 +110,81 @@
       ],
       "status": "done",
       "spec": "docs/specs/23_document_post_install_usage_diagrams.md"
+    },
+    {
+      "id": 24,
+      "name": "basic_architecture_questionnaire",
+      "title": "Add a basic architecture questionnaire",
+      "description": "Ask for a small explicitly approved architecture context during new installation and use it to seed docs/architecture.md without introducing configuration version 2, automated architecture evidence, architecture modes, special migration machinery, or target application-code changes.",
+      "acceptance": [
+        "The external maintenance actor asks about observed structure, desired decisions, important components or flows, constraints, and unknowns, then displays one normalized summary for explicit approval",
+        "Installation configuration remains schema_version 1 and accepts one bounded architecture_context containing literal approval, a non-empty summary, and observed_structure, approved_decisions, constraints, and unknowns lists",
+        "A new installation or replacement configuration without a valid approved architecture_context blocks planning with no executable actions, while explicit unknowns are valid and do not block installation",
+        "A safely seedable new docs/architecture.md renders only the approved summary, observations, decisions, constraints, and neutral unknown stubs without claiming that intended structure is already implemented",
+        "Existing unmanaged or seeded-mutable architecture documentation is preserved under current lifecycle rules, and architecture context never authorizes application-code creation, movement, deletion, or refactoring",
+        "The existing manifest configuration and managed install report record only the approved bounded context and architecture-document action without a new top-level architecture object or raw conversational material",
+        "Legacy schema-version-1 installations without architecture_context remain readable for update without replacement, and no architecture is inferred from repository type, directory names, existing docs, or model policy",
+        "Automated architecture_evidence, architecture modes, schema_version 2, assisted alternatives, model selection, and special architecture migration behavior remain outside feature 24",
+        "Verification covers valid and invalid approval, explicit unknowns, neutral rendering, legacy reuse, unmanaged and seeded-mutable preservation, idempotence, and absence of target application-code actions while retaining all existing lifecycle guarantees"
+      ],
+      "status": "done",
+      "spec": "docs/specs/24_basic_architecture_questionnaire.md"
+    },
+    {
+      "id": 25,
+      "name": "optional_assisted_architecture_guidance",
+      "title": "Add optional assisted architecture guidance",
+      "description": "Offer an optional conversational flow that gathers project context, compares two or three architecture alternatives, recommends one without approving it, and normalizes the user's final explicitly approved selection into Feature 24's existing architecture_context without adding another persistent contract.",
+      "acceptance": [
+        "The assisted flow is optional and starts only when the user asks for architecture help or cannot directly provide Feature 24's basic architecture context",
+        "Before proposing alternatives, the external maintenance actor covers product intent, expected scale, team ownership, deployment, integrations, and material constraints while accepting explicit unknown answers",
+        "The actor presents exactly two or three named alternatives with structure, advantages, disadvantages, risks, and unresolved assumptions and identifies one advisory recommendation",
+        "The user may select the recommendation, select another alternative, request revision, provide a custom outcome, or deliberately defer unresolved details",
+        "No recommendation becomes approval; the actor displays the complete final normalized summary and receives explicit user approval after selection or revision",
+        "The only durable result is the exact architecture_context established by Feature 24, with no assisted_choice mode, assistance attestation, schema change, configuration-version change, or additional manifest contract",
+        "Rejected alternatives, raw conversation, research material, credentials, and internal reasoning remain transient and are not added to configuration, plans, rendered files, manifests, or reports",
+        "Deterministic scripts do not design or recommend architecture, and insufficient information remains explicit in unknowns rather than becoming an invented repository claim",
+        "Verification covers optional activation, two and three alternatives, recommended and non-recommended selection, revision, custom outcome, deferral, explicit approval, normalization to Feature 24, and absence of new persistent or target-mutation contracts"
+      ],
+      "status": "done"
+    },
+    {
+      "id": 26,
+      "name": "clarify_opencode_model_policy_choices",
+      "title": "Clarify existing OpenCode model policy choices",
+      "description": "Clearly present the existing schema-version-1 provider_default and per_agent OpenCode model-policy choices, their current profiles and sources, exact generated-agent outcomes, and read-only discovery fallback without introducing a new selection system or persistence contract.",
+      "acceptance": [
+        "Before configuration approval, the external maintenance actor clearly presents provider_default and per_agent as the two existing OpenCode model-policy choices and explains their rendered outcomes",
+        "Provider default continues to omit model frontmatter from every currently generated OpenCode agent without adding blank, null, commented, or placeholder model fields",
+        "Per-agent selection continues to use schema_version 1 with literal approval, OpenCode provider, an existing economy, balanced, smart, or max_performance profile, an opencode_models or manual_user source, and the complete current generated-agent map",
+        "The actor displays the current generated-agent inventory and exact model map before approval and does not anticipate specialized-agent contracts for agents the package cannot yet generate",
+        "OpenCode discovery remains optional and read-only, and unavailable discovery returns safely to manual IDs or explicit provider default without mutating or blocking the target repository",
+        "Existing configurations, profiles, sources, assignments, model lines, manifest data, reports, updates, and validation remain unchanged and are not migrated or semantically reinterpreted",
+        "The feature adds no schema_version 2, selection_strategy, manual_per_agent alias, capability level, role class, rationale, recommendation evidence, model ranking, or guided recommendation behavior",
+        "Existing agent temperatures, unrelated frontmatter, ownership, checksums, unmanaged and user-modified preservation, dry-run, statuses, exit codes, reload guidance, and named-agent handoff remain unchanged",
+        "Verification covers clear presentation and explicit approval of both choices, current inventory, provider-default omission, exact per-agent assignment, discovery fallback, and absence of new configuration or persistence contracts"
+      ],
+      "status": "done"
+    },
+    {
+      "id": 27,
+      "name": "optional_guided_model_recommendation",
+      "title": "Add optional guided model recommendations",
+      "description": "Offer optional conversational help selecting OpenCode models from current availability and user priorities for quality, latency, and cost, then require approval of the existing per_agent profile and exact current agent map without adding strategy, level, role-class, rationale, or research-evidence fields.",
+      "acceptance": [
+        "The recommendation flow is optional and starts only when the user asks for help choosing OpenCode models",
+        "Before proposing assignments, the external maintenance actor asks for quality, latency, and cost priorities and accepts explicit unknown or no-preference answers",
+        "Recommendations use only the existing economy, balanced, smart, and max_performance profiles and do not introduce low, medium, high, selection strategies, role classes, or permanent rankings",
+        "OpenCode discovery remains read-only and is presented as current identifier availability rather than evidence of relative capability",
+        "When current public documentation informs a proposal, the actor distinguishes verified facts, limitations, and advisory judgement in the transient conversation",
+        "The complete proposal shows every currently generated agent, its exact suggested model, and a concise visible fit explanation before the user approves the existing profile and per_agent map",
+        "Only the existing schema-version-1 profile, source, and agent map persist; URLs, dates, comparisons, rejected proposals, rationales, research, and internal reasoning are excluded from manifests, reports, and generated agents",
+        "When evidence is insufficient, the actor states that a reliable recommendation is unavailable and offers manual assignment or explicit provider default without silent approval or target mutation",
+        "Deterministic scripts perform no model research, classification, recommendation, execution, benchmark, or new network call, and the feature does not anticipate specialized agents or providers the package cannot generate",
+        "Existing temperatures, unrelated frontmatter, ownership, checksums, conflicts, updates, dry-run, statuses, exit codes, reload guidance, and named-agent handoff remain unchanged",
+        "Verification covers optional activation, all three user priorities, current profiles, discovery availability and failure, complete proposals, approval and revision, both safe fallbacks, transient research, and absence of new durable contracts"
+      ],
+      "status": "done"
     }
   ]
 }

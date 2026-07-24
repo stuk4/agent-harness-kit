@@ -2,6 +2,52 @@
 
 Append new public-safe closeout summaries below this line.
 
+## 2026-07-24 - Feature 27 closed
+
+- Feature: `27 / optional_guided_model_recommendation`
+- Outcome: added optional, request-only conversational OpenCode model-selection
+  guidance that collects quality, latency, and cost priorities, keeps research
+  transient, requires approval of the existing exact per-agent map, and safely
+  falls back to manual assignment or provider default.
+- Validation: focused guidance tests, 118 package tests, both package
+  validators, registry refresh, JSON parsing, and whitespace checks passed.
+- Review: `APPROVED`
+- Steward: `NO_DOCUMENTATION_CHANGES`
+
+## 2026-07-23 - Feature 26 closed
+
+- Feature: `26 / clarify_opencode_model_policy_choices`
+- Outcome: clarified the existing schema-version-1 OpenCode provider-default
+  and per-agent model-policy choices, current agent inventory/map approval,
+  and safe read-only discovery fallback without changing runtime or durable
+  contracts.
+- Validation: focused guidance tests, 115 package tests, both package
+  validators, registry refresh, JSON parsing, and whitespace checks passed.
+- Review: `APPROVED`
+- Steward: skipped (no durable documentation impact)
+
+## 2026-07-23 - Feature 25 closed
+
+- Feature: `25 / optional_assisted_architecture_guidance`
+- Outcome: added optional conversational architecture guidance that compares
+  two or three alternatives, requires final explicit approval, and normalizes
+  only to Feature 24's existing `architecture_context`.
+- Validation: focused guidance tests, both package validators, registry
+  refresh, and whitespace checks passed.
+- Review: `APPROVED`
+- Steward: skipped (no durable documentation impact)
+
+## 2026-07-23 - Feature 24 closed
+
+- Feature: `24 / basic_architecture_questionnaire`
+- Outcome: added an explicit, bounded approved `architecture_context` to
+  schema-version-1 installation configuration, safe neutral architecture-doc
+  seeding, truthful manifest/report persistence, and legacy update reuse.
+- Validation: 109 package tests, both package validators, registry refresh,
+  syntax checks, JSON parsing, and whitespace checks passed.
+- Review: `APPROVED`
+- Steward: `UPDATED`
+
 ## 2026-07-23 - Feature 23 closed
 
 - Feature: `23 / document_post_install_usage_diagrams`
