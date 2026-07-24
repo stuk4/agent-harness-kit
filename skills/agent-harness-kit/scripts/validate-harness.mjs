@@ -775,6 +775,20 @@ async function validateGeneratedContent({ errors, manifest, repoPath }) {
     const architecture = sources.find(([path]) => path === 'docs/architecture.md')?.[1] ?? '';
     if (/^The repository (?:uses|has|implements) .*(?:controller|database|frontend|backend|scheduler|ingestion)/imu.test(architecture)) addSimpleError(errors, 'content', 'generic_architecture_assumption', 'docs/architecture.md', 'Generic architecture contains an affirmative stack assumption.');
   }
+  const context = manifest.configuration.architecture_context;
+  if (context) {
+    const architecture = sources.find(([path]) => path === 'docs/architecture.md')?.[1] ?? '';
+    const entry = manifest.files?.['docs/architecture.md'];
+    const sourceMatchesSeed = entry?.checksum === sha256(Buffer.from(architecture));
+    if (sourceMatchesSeed) {
+      for (const heading of ['Approved Architecture Summary', 'Observed Structure', 'Approved Decisions', 'Constraints', 'Unknowns And Follow-Up Questions']) {
+        if (!architecture.includes(`## ${heading}`)) addSimpleError(errors, 'content', 'architecture_context_section_missing', 'docs/architecture.md', `Seeded architecture document is missing ${heading}.`);
+      }
+      for (const value of [context.summary, ...context.observed_structure, ...context.approved_decisions, ...context.constraints, ...context.unknowns]) {
+        if (!architecture.includes(value)) addSimpleError(errors, 'content', 'architecture_context_value_missing', 'docs/architecture.md', 'Seeded architecture document omits approved architecture context.');
+      }
+    }
+  }
 }
 
 function parseCurrentState(source) {
@@ -816,6 +830,14 @@ async function validateInstallReport({ errors, manifest, repoPath }) {
   const reportPath = join(repoPath, INSTALL_REPORT_PATH);
   if ((await getPathKind(reportPath)) !== 'file') return;
   const source = await readUtf8File(reportPath, INSTALL_REPORT_PATH);
+  if (manifest?.configuration?.architecture_context) {
+    if (!source.includes('## Architecture Context') || !source.includes(manifest.configuration.architecture_context.summary)) {
+      addSimpleError(errors, 'report', 'install_report_architecture_context_mismatch', INSTALL_REPORT_PATH, 'Install report does not summarize the approved architecture context.');
+    }
+    if (!source.includes('Architecture context did not authorize application-code changes.')) {
+      addSimpleError(errors, 'report', 'install_report_architecture_safety_missing', INSTALL_REPORT_PATH, 'Install report omits the architecture application-code safety boundary.');
+    }
+  }
   for (const section of REPORT_REQUIRED_SECTIONS) {
     if (!source.includes(`## ${section}`)) {
       addIssue(errors, createIssue({ code: 'install_report_missing_section', message: `Install report is missing section ${section}.`, path: INSTALL_REPORT_PATH, phase: 'report', severity: 'error' }));

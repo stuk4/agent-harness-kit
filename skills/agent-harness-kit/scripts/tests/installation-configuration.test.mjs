@@ -21,6 +21,14 @@ function validConfiguration(modelPolicy = { approved: true, mode: 'provider_defa
       start: { state: 'not_configured' },
     },
     model_policy: modelPolicy,
+    architecture_context: {
+      approved: true,
+      summary: 'Approved summary',
+      observed_structure: ['A package manifest exists.'],
+      approved_decisions: ['Keep boundaries explicit.'],
+      constraints: ['Do not modify application code.'],
+      unknowns: ['Deployment remains unknown.'],
+    },
   };
 }
 
@@ -114,4 +122,41 @@ test('rejects unsupported scalar decisions and unapproved model defaults', () =>
   const result = normalizeInstallationConfiguration(validConfiguration({ mode: 'provider_default', provider: 'opencode' }), { generatedAgents: agents });
   assert.equal(result.ready, false);
   assert.deepEqual(result.pending_decisions, ['model_policy.approved']);
+});
+
+test('normalizes bounded architecture context and accepts explicit unknowns', () => {
+  const context = validConfiguration().architecture_context;
+  const complete = normalizeInstallationConfiguration(validConfiguration(), { generatedAgents: agents });
+  assert.deepEqual(complete.configuration.architecture_context, context);
+
+  const unknownOnly = validConfiguration();
+  unknownOnly.architecture_context = {
+    approved: true,
+    summary: 'Architecture remains intentionally unresolved.',
+    observed_structure: [], approved_decisions: [], constraints: [], unknowns: ['Principal flow is unknown.'],
+  };
+  assert.equal(normalizeInstallationConfiguration(unknownOnly, { generatedAgents: agents }).ready, true);
+});
+
+test('rejects invalid architecture context without inventing decisions', () => {
+  const cases = [
+    [{ ...validConfiguration().architecture_context, approved: false }, /architecture_context\.approved/],
+    [{ ...validConfiguration().architecture_context, summary: ' ' }, /summary must be a non-empty string/],
+    [{ ...validConfiguration().architecture_context, constraints: undefined }, /architecture_context\.constraints/],
+    [{ ...validConfiguration().architecture_context, unknowns: [''] }, /unknowns\[0\].*non-empty/],
+    [{ approved: true, summary: 'Empty', observed_structure: [], approved_decisions: [], constraints: [], unknowns: [] }, /at least one/],
+    [{ ...validConfiguration().architecture_context, mode: 'define_new' }, /unsupported keys: mode/],
+  ];
+  for (const [architecture_context, expected] of cases) {
+    const configuration = { ...validConfiguration(), architecture_context };
+    const run = () => normalizeInstallationConfiguration(configuration, { generatedAgents: agents });
+    if (architecture_context.approved === false || architecture_context.constraints === undefined) {
+      assert.match(run().pending_decisions.join(','), expected);
+    } else assert.throws(run, expected);
+  }
+  const legacy = validConfiguration();
+  delete legacy.architecture_context;
+  const result = normalizeInstallationConfiguration(legacy, { generatedAgents: agents });
+  assert.equal(result.ready, true);
+  assert.equal(Object.hasOwn(result.configuration, 'architecture_context'), false);
 });

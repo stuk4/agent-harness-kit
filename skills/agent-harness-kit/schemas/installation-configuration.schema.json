@@ -28,9 +28,33 @@
         { "$ref": "#/$defs/providerDefaultPolicy" },
         { "$ref": "#/$defs/perAgentPolicy" }
       ]
-    }
+    },
+    "architecture_context": { "$ref": "#/$defs/architectureContext" }
   },
   "$defs": {
+    "architectureContext": {
+      "type": "object",
+      "required": ["approved", "summary", "observed_structure", "approved_decisions", "constraints", "unknowns"],
+      "properties": {
+        "approved": { "const": true },
+        "summary": { "type": "string", "minLength": 1, "pattern": ".*\\S.*" },
+        "observed_structure": { "$ref": "#/$defs/nonEmptyStrings" },
+        "approved_decisions": { "$ref": "#/$defs/nonEmptyStrings" },
+        "constraints": { "$ref": "#/$defs/nonEmptyStrings" },
+        "unknowns": { "$ref": "#/$defs/nonEmptyStrings" }
+      },
+      "anyOf": [
+        { "properties": { "observed_structure": { "minItems": 1 } } },
+        { "properties": { "approved_decisions": { "minItems": 1 } } },
+        { "properties": { "constraints": { "minItems": 1 } } },
+        { "properties": { "unknowns": { "minItems": 1 } } }
+      ],
+      "additionalProperties": false
+    },
+    "nonEmptyStrings": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "pattern": ".*\\S.*" }
+    },
     "command": {
       "oneOf": [
         {

@@ -19,7 +19,7 @@ The minimum required placeholders for representative rendering are:
 - `{{package_manager}}`
 - `{{command_catalog}}`
 - `{{configured_command_list}}`
-- `{{architecture_variant_guidance}}`
+- `{{architecture_context_block}}`
 - `{{conventions_variant_guidance}}`
 - `{{verification_variant_guidance}}`
 
