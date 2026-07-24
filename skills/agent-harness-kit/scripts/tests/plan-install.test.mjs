@@ -134,6 +134,32 @@ test('plans backend installation deterministically without mutating the repo', a
   assert.doesNotMatch(plan.warnings.join('\n'), /progress\/archive\/\.gitkeep/);
 });
 
+test('blocks a new plan without approved architecture context and exposes no actions', async (t) => {
+  const repoPath = await mkdtemp(join(tmpdir(), 'plan-install-architecture-blocked-'));
+  t.after(() => rm(repoPath, { force: true, recursive: true }));
+  await writeRepoFiles(repoPath, { 'README.md': '# Repo\n' });
+  const config = await writeApprovedConfiguration(repoPath);
+  t.after(() => rm(config.directory, { force: true, recursive: true }));
+  const value = JSON.parse(await readFile(config.path, 'utf8'));
+  delete value.architecture_context;
+  await writeFile(config.path, `${JSON.stringify(value, null, 2)}\n`);
+
+  const result = await runCli(['--repo', repoPath, '--config', config.path, '--json']);
+  const plan = JSON.parse(result.stdout);
+  assert.equal(plan.plan_status, 'blocked');
+  assert.deepEqual(plan.pending_decisions, ['architecture_context']);
+  assert.deepEqual(plan.actions, []);
+
+  value.architecture_context = {
+    approved: true, summary: '', observed_structure: [], approved_decisions: [], constraints: [], unknowns: ['Unknown.'],
+  };
+  await writeFile(config.path, `${JSON.stringify(value, null, 2)}\n`);
+  const malformed = JSON.parse((await runCli(['--repo', repoPath, '--config', config.path, '--json'])).stdout);
+  assert.equal(malformed.plan_status, 'blocked');
+  assert.deepEqual(malformed.actions, []);
+  assert.match(malformed.pending_decisions[0], /architecture_context\.summary/);
+});
+
 test('reports unmanaged required files as conflicts in a frontend-shaped repo', async (t) => {
   const repoPath = await mkdtemp(join(tmpdir(), 'plan-install-frontend-'));
   t.after(() => rm(repoPath, { force: true, recursive: true }));

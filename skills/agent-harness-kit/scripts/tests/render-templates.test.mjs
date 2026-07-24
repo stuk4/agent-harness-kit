@@ -279,19 +279,19 @@ test('renders all four approved repository variants with neutral evidence bounda
   const cases = [
     {
       name: 'backend',
-      marker: /approved classification is backend/i,
+      marker: /Approved Architecture Summary/i,
     },
     {
       name: 'frontend',
-      marker: /approved classification is frontend/i,
+      marker: /Approved Architecture Summary/i,
     },
     {
       name: 'fullstack',
-      marker: /backend and frontend observations in separate subsections/i,
+      marker: /Approved Architecture Summary/i,
     },
     {
       name: 'generic',
-      marker: /No application architecture is assumed/i,
+      marker: /Approved Architecture Summary/i,
     },
   ];
 
@@ -333,6 +333,8 @@ test('renders all four approved repository variants with neutral evidence bounda
         assertValidOpenCodeAgent(await readFile(join(outPath, relativePath), 'utf8'), relativePath.endsWith('leader.md') || relativePath.endsWith('spec-builder.md') ? 'primary' : 'subagent');
       }
       assert.match(architecture, scenario.marker);
+      assert.match(architecture, /Application architecture is not yet documented/);
+      assert.match(architecture, /no intended structure is presented as implemented/i);
       assert.match(verification, /```bash\nnpm run lint\n```/);
       assert.match(verification, /```bash\nnode --test\n```/);
       assert.equal((verification.match(/No configurado — confirmado por el usuario\./g) ?? []).length, 3);
@@ -347,6 +349,28 @@ test('renders all four approved repository variants with neutral evidence bounda
       }
     });
   }
+});
+
+test('renders approved architecture fields in distinct neutral sections', async (t) => {
+  const repoPath = await mkdtemp(join(tmpdir(), 'render-architecture-repo-'));
+  const planDir = await mkdtemp(join(tmpdir(), 'render-architecture-plan-'));
+  const outPath = await mkdtemp(join(tmpdir(), 'render-architecture-out-'));
+  t.after(() => Promise.all([rm(repoPath, { force: true, recursive: true }), rm(planDir, { force: true, recursive: true }), rm(outPath, { force: true, recursive: true })]));
+  await writeRepoFiles(repoPath, { 'README.md': '# Repo\n' });
+  const context = {
+    approved: true, summary: 'A deliberately neutral library boundary.',
+    observed_structure: ['One package manifest is observed.'],
+    approved_decisions: ['A public API boundary is intended.'],
+    constraints: ['No application file changes are authorized.'],
+    unknowns: ['Runtime integration is unknown.'],
+  };
+  const planPath = join(planDir, 'plan.json');
+  await writePlanFromInstall(repoPath, planPath, [], { architecture_context: context });
+  await runCli(renderCliPath, ['--repo', repoPath, '--plan', planPath, '--out', outPath, '--json']);
+  const source = await readFile(join(outPath, 'docs/architecture.md'), 'utf8');
+  for (const heading of ['Observed Structure', 'Approved Decisions', 'Constraints', 'Unknowns And Follow-Up Questions']) assert.match(source, new RegExp(`## ${heading}`));
+  for (const value of [context.summary, ...context.observed_structure, ...context.approved_decisions, ...context.constraints, ...context.unknowns]) assert.match(source, new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.doesNotMatch(source, /controller|database|frontend|scheduler|ingestion|src\//i);
 });
 
 test('fails before writing when a ready plan command state is invalid', async (t) => {
@@ -447,6 +471,7 @@ test('fails clearly when a required placeholder cannot resolve', async (t) => {
   const planPath = join(planDir, 'plan.json');
   await writeFile(planPath, `${JSON.stringify({
     plan_status: 'ready',
+    architecture_context_status: 'legacy_absent',
     mode: 'install',
     provider: 'opencode',
     configuration: {

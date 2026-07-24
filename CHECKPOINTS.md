@@ -33,8 +33,8 @@
   paths.
 - [ ] C18 - Render/apply/update work uses a fully approved configuration:
   project name, repo type, OpenCode provider, package manager, all five
-  command states, and an explicit model policy; detection remains
-  advisory.
+  command states, an approved `architecture_context` when required, and
+  an explicit model policy; detection remains advisory.
 - [ ] C19 - Stack-specific output stays evidence-bounded: backend,
   frontend, fullstack, and generic outputs are appropriate, generic stays
   neutral, and no executable null/undefined/empty command or unresolved
@@ -53,3 +53,8 @@
   artifact set, provider/model/agent/report relationships, registry
   behavior, lifecycle-state coherence, and the deterministic named-agent
   fixture through approved closeout when relevant.
+- [ ] C24 - New install and replacement architecture behavior stays
+  approval-bounded: schema-version-1 `architecture_context` is required,
+  explicit unknowns remain explicit, `docs/architecture.md` separates
+  observed facts from approved decisions, no application-code action is
+  authorized, and legacy context-less update reuse stays non-destructive.

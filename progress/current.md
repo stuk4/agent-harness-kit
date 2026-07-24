@@ -6,15 +6,9 @@ Feature in progress: none
 
 Plan:
 
-- No active feature.
-
-Workload Forecast:
-
-- Estimated files: n/a
-- Estimated changed lines: n/a
-- Risk: n/a
-- Split required: n/a
+- Select the lowest-id pending feature or a user-named existing feature.
 
 Notes:
 
-- Last closed feature: 23 / document_post_install_usage_diagrams
+- Feature 27 closed on 2026-07-24 after independent review approval and
+  explicit user approval.

@@ -83,7 +83,12 @@ test('orchestrated apply writes a coherent persistent report and manifest, valid
     assert.match(reportSource, new RegExp(`## ${heading}`));
   }
   assert.doesNotMatch(reportSource, /agent-harness-kit-install-[A-Za-z0-9]/);
+  assert.match(reportSource, /## Architecture Context[\s\S]*approved context remains evidence-bounded/i);
+  assert.match(reportSource, /docs\/architecture\.md action: created/);
+  assert.match(reportSource, /did not authorize application-code changes/);
   const manifest = JSON.parse(await readFile(join(repoPath, '.agent-harness/manifest.json'), 'utf8'));
+  assert.equal(manifest.configuration.schema_version, 1);
+  assert.equal(manifest.configuration.architecture_context.approved, true);
   const expectedChecksum = `sha256:${createHash('sha256').update(reportSource).digest('hex')}`;
   assert.deepEqual(manifest.files['.agent-harness/install-report.md'], {
     checksum: expectedChecksum,

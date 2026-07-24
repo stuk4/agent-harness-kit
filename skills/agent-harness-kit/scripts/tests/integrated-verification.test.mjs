@@ -84,7 +84,7 @@ test('four-variant orchestrated install/render matrix is complete, clean, determ
       assert.equal(render.summary.rendered, 17);
       assert.equal(render.summary.not_rendered, 2);
       const architecture = await readFile(join(renderedPath, 'docs/architecture.md'), 'utf8');
-      if (repoType === 'fullstack') assert.match(architecture, /backend and frontend observations in separate subsections/i);
+      if (repoType === 'fullstack') assert.match(architecture, /Application architecture is not yet documented/i);
       if (repoType === 'generic') {
         assert.doesNotMatch(architecture, /^The repository (?:uses|has|implements) .*(?:controller|database|frontend|backend|scheduler|ingestion)/imu);
       }
