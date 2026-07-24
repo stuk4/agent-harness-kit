@@ -184,7 +184,7 @@
         "Existing temperatures, unrelated frontmatter, ownership, checksums, conflicts, updates, dry-run, statuses, exit codes, reload guidance, and named-agent handoff remain unchanged",
         "Verification covers optional activation, all three user priorities, current profiles, discovery availability and failure, complete proposals, approval and revision, both safe fallbacks, transient research, and absence of new durable contracts"
       ],
-      "status": "in_progress"
+      "status": "done"
     }
   ]
 }
